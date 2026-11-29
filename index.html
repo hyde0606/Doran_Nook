@@ -1898,6 +1898,15 @@ html.lscB .card.li .meta .tag:last-child{margin-right:0}
 @media (max-width:340px){ .row2 .filt.sq{width:32px} }
 .sheet .ph-kind{flex:none; margin:2px 0 12px}
 .sheet .ph-kind button{min-width:0}
+.d-own{display:flex; align-items:center; justify-content:center; gap:8px; width:100%; min-height:48px; margin:2px 0 12px; border:0; border-radius:14px; background:var(--paper2); color:var(--ink); font-family:var(--f-display); font-size:17px; box-shadow:inset 0 0 0 2px var(--card-line)}
+.d-own svg{width:20px; height:20px; opacity:.35}
+.d-own[aria-pressed="true"]{background:var(--leaf); color:var(--leaf-ink); box-shadow:none}
+.d-own[aria-pressed="true"] svg{opacity:1}
+.sline{display:flex; gap:8px; align-items:stretch}
+.sline .sbox{flex:1; min-width:0}
+.s-lock{flex:none; width:46px; border:0; border-radius:12px; background:var(--paper2); color:var(--muted); display:flex; align-items:center; justify-content:center}
+.s-lock svg{width:20px; height:20px}
+.s-lock[aria-pressed="true"]{background:var(--sun); color:var(--soil-deep)}
 </style>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true">
@@ -2162,6 +2171,16 @@ function viewMatchKind(){
   return "item";
 }
 // the fixes for K.K. songs, No.N clothes and Latin names look at every item: keep only what is in the chosen kind
+// words of the apps' own screens (NookLink 신상품 list and the like): never item names
+const UI_WORDS = new Set(["신상품", "nooklink", "최대20건까지표시됩니다", "너굴포털", "카탈로그", "nintendoswitchonline", "마이디자인", "레시피", "diy레시피", "리액션", "검색", "전체", "보유", "미보유", "너굴쇼핑", "너굴 쇼핑", "주문하기", "장바구니"].map(w => clean(w)));
+const uiLine = raw => { const c = clean(raw.replace(/[.,!?。]/g, "")); return !c || UI_WORDS.has(c); };
+// a short name offered as 애매 must share all but one syllable with what was read (신상품 is not 비상구)
+function sylLcs(a, b){ const m = a.length, n = b.length, d = Array(n + 1).fill(0); for(let i = 1; i <= m; i++){ let prev = 0; for(let j = 1; j <= n; j++){ const t = d[j]; d[j] = a[i - 1] === b[j - 1] ? prev + 1 : Math.max(d[j], d[j - 1]); prev = t; } } return d[n]; }
+function dropWeak(list){
+  return list.filter(r => { if(r.score >= 0.8) return true;
+    const name = hangulOnly(r.it.ko); if(!name || name.length > 4) return true;
+    return sylLcs(hangulOnly(r.raw), name) >= name.length - 1; });
+}
 function poolOnly(list){
   if(matchKind === "item") return list;
   const ids = new Set(MATCHABLE.map(it => it.id)), byK = new Map(MATCHABLE.map(it => [it.k, it])), out = new Map();
@@ -2246,6 +2265,11 @@ function lockApply(){
   b.classList.toggle("tabhide", !LOCK_TABS.includes(ui.tab)); b.setAttribute("aria-pressed", String(locked));
   b.title = b.ariaLabel = locked ? "잠금 중 (누르면 풀기)" : "잠금 (누르면 잠가요)";
   b.querySelector("use").setAttribute("href", locked ? "#i-lock" : "#i-unlock");
+  document.querySelectorAll("[data-slock]").forEach(x => { x.setAttribute("aria-pressed", String(locked)); x.title = x.ariaLabel = b.title; x.querySelector("use").setAttribute("href", locked ? "#i-lock" : "#i-unlock"); });
+}
+function lockToggle(){
+  locked = !locked; lockHinted = false; try{ localStorage.setItem(KEY + ":lock", locked ? "1" : "0"); }catch(e){}
+  lockApply(); toast(locked ? "잠갔어요" : "잠금을 풀었어요");
 }
 // a tap that would change a check while locked: shake the lock, say why once, and show the detail instead
 function lockNudge(){
@@ -2952,7 +2976,7 @@ function openDetail(it, startSel){
         ${n ? `<div class="dcap num" id="d-cap"></div>` : ""}
       </div>
       ${n ? `<div class="vgrid" id="d-strip">${it.vs.map((v,i) => `<div class="vc"><button class="vt" type="button" data-own="${i}" aria-label="${esc(v)} 체크" title="${esc(v)}">${nf > 1 ? framePic(it, i, 48) : `<span class="vn">${esc(v)}</span>`}</button><button class="vh" type="button" data-like="${i}" aria-label="${esc(v)} 좋아요"><svg><use href="#i-heart"/></svg></button></div>`).join("")}</div>
-      ${own.has(it.id) && !(vmask.get(it.id)) ? `<p class="sub hint">가진 색을 눌러 주세요</p>` : ""}` : ""}
+      ${own.has(it.id) && !(vmask.get(it.id)) ? `<p class="sub hint">가진 색을 눌러 주세요</p>` : ""}` : `<button class="d-own" type="button" data-ownone aria-pressed="false"><svg><use href="#i-check"/></svg><span></span></button>`}
       <div class="d-card">${artBox(it)}<section class="d-sec"><div class="shd k-sun"><b>가격</b></div><div class="prices"><div class="pr">${ico("bag")}<div><span>구매가</span><b>${b ? bells(b) : "살 수 없어요"}</b></div></div><div class="pr">${ico("coin")}<div><span>판매가</span><b>${it.sell ? bells(it.sell) : "팔 수 없어요"}</b></div></div></div></section>
       ${quick.length ? `<section class="d-sec"><div class="shd k-leaf"><b>정보</b></div><div class="qgrid">${quick.map(tile).join("")}</div></section>` : ""}
       ${acqHTML(it, info)}
@@ -2972,6 +2996,8 @@ function openDetail(it, startSel){
     const cap = body.querySelector("#d-cap"); if(cap) cap.textContent = `${sel + 1} / ${n} · ${it.vs[sel]}`;
     body.querySelectorAll("[data-own]").forEach(b => { const i = +b.dataset.own; b.setAttribute("aria-pressed", !!(m & (1 << i))); b.classList.toggle("sel", i === sel); });
     body.querySelectorAll("[data-like]").forEach(b => b.setAttribute("aria-pressed", !!(lm & (1 << +b.dataset.like))));
+    const ob = body.querySelector("[data-ownone]");
+    if(ob){ const on = own.has(it.id), mus = tabOfCat(it.lc) === "museum"; ob.setAttribute("aria-pressed", String(on)); ob.querySelector("span").textContent = on ? (mus ? "기증함" : "체크됨") : (mus ? "기증 체크" : "체크하기"); }
   }
   const setLike = (bit, on) => { let lm = like.get(it.id) || 0; lm = on ? (lm | bit) : (lm & ~bit); lm ? like.set(it.id, lm) : like.delete(it.id); save(); };
   const go = d => { sel = (sel + d + nf) % nf; sync(true); };
@@ -2981,6 +3007,7 @@ function openDetail(it, startSel){
     if(t.dataset.twin){ const o = BY_ID.get(+t.dataset.twin); if(o){ sheetOver = true; openDetail(o); } return; }
     if(t.dataset.hemi){ HEMI = t.dataset.hemi; try{ localStorage.setItem(KEY + ":hemi", HEMI); }catch(e){} const box = body.querySelector("#d-season"); if(box && info.cr) box.outerHTML = crSeasonHTML(info.cr); return; }
     if(t.dataset.nav) return go(+t.dataset.nav);
+    if(t.dataset.ownone !== undefined){ toggleOwn(it.id); return sync(false); }
     if(t.dataset.own !== undefined){
       const i = +t.dataset.own; sel = i; const m = (vmask.get(it.id) || 0) ^ (1 << i);
       if(m){ vmask.set(it.id, m); own.add(it.id); } else { vmask.delete(it.id); own.delete(it.id); }
@@ -3237,14 +3264,14 @@ function openFind(jump){
     // v48: no second line under the title and no scope line: the list keeps the room (the count is on the 적용 button)
     const tabsHTML = `<div class="vtabs" role="tablist" aria-label="보기 화면">${pages.map(([k, l]) => `<button type="button" role="tab" data-pg="${k}" aria-selected="${k === first}">${l}<b class="num"></b></button>`).join("")}</div>`;
     s = openSheet(`<div class="hd">${pages.length > 1 ? tabsHTML : `<div><h3>보기</h3></div>`}${XBTN}</div>
-    <label class="sbox"><svg><use href="#i-search"/></svg><input type="search" id="s-q" placeholder="${ph}" aria-label="${scope}" autocomplete="off" enterkeyhint="search"></label>
+    <div class="sline"><label class="sbox"><svg><use href="#i-search"/></svg><input type="search" id="s-q" placeholder="${ph}" aria-label="${scope}" autocomplete="off" enterkeyhint="search"></label>${LOCK_TABS.includes(T) ? `<button class="s-lock" type="button" data-slock aria-pressed="false"><svg><use href="#i-unlock"/></svg></button>` : ""}</div>
     <div class="vwbody" id="f-cats">
       ${V.cat ? `<section class="vsec" data-page="cat" role="tabpanel" aria-label="분류"><div class="vcats">${catsHTML()}</div></section>` : ""}
       ${V.filt.length ? `<section class="vsec" data-page="filt" role="tabpanel" aria-label="필터"><div>${viewRowsHTML(V)}</div>${V.setting ? `<h4 class="vwh">내 섬 설정</h4>${viewSettingHTML(V)}` : ""}</section>` : ""}
       ${V.sort ? `<section class="vsec" data-page="sort" role="tabpanel" aria-label="정렬">${LSC_MODES[T] ? `<h4 class="vwh">목록 모양</h4><div class="radios lscpick" role="radiogroup" aria-label="목록 모양" data-vg="_lsc">${LSC_MODES[T].map(m => `<button type="button" role="radio" data-v="${m}">${ico(LSC_ICO[m])}${LSC_NAME[m].replace(" 보기", "")}</button>`).join("")}</div><h4 class="vwh">정렬</h4>` : ""}${viewSortHTML(V)}</section>` : ""}
     </div>
     <div class="res" id="s-res" hidden></div>`, done);
-    s.el.classList.add("vsheet"); s.ov.classList.add("vov");
+    s.el.classList.add("vsheet"); s.ov.classList.add("vov"); lockApply();
     s.el.insertAdjacentHTML("beforeend", `<div class="vfoot"><button class="pill ghost" type="button" id="v-reset">${ico("refresh")}<span></span></button><button class="pill leaf" type="button" id="v-apply"></button></div>`);
     s.ov._dirty = dirty;
     s.ov._keepMsg = "고른 것을 아직 적용하지 않았어요. 아래 적용을 누르거나, 그냥 닫으려면 오른쪽 위 X를 눌러 주세요";
@@ -3339,6 +3366,7 @@ function openFind(jump){
   if(!V) s.ov._reveal = () => { if(inp.value.trim()) paint(); };   // back from a detail opened here: show its new check state
   const redo = (el, h) => { const w = document.createElement("div"); w.innerHTML = h; el.replaceWith(w.firstChild); };
   s.el.addEventListener("click", e => {
+    if(e.target.closest("[data-slock]")){ lockToggle(); return; }
     const sf = e.target.closest("[data-sfo]"); if(sf){ sfo = T === "museum" ? sf.dataset.sfo : foToggle(sfo, sf.dataset.sfo); paint(); return; }
     const d = e.target.closest("[data-dream]"); if(d){ sheetOver = true; openDream(d.dataset.dream); return; }
     const tr = e.target.closest("[data-trade]"); if(tr){ sheetOver = true; openTrade(tr.dataset.trade); return; }
@@ -3461,10 +3489,7 @@ function openFilters(){
 $("btn-filt").addEventListener("click", () => ui.tab === "island" ? openIslandShare() : ui.tab === "todo" ? todoFiltClick() : ui.tab === "dream" ? (SRV ? openShowForm() : openDreamForm()) : ui.tab === "trade" ? openTradeForm() : openFind("filt"));
 document.addEventListener("change", e => { if(e.target.id === "f-src"){ ui.src = +e.target.value; ui.limit = 0; saveView(); render(); renderHead(); } });
 
-$("btn-lock").addEventListener("click", () => {
-  locked = !locked; lockHinted = false; try{ localStorage.setItem(KEY + ":lock", locked ? "1" : "0"); }catch(e){}
-  lockApply(); toast(locked ? "잠갔어요" : "잠금을 풀었어요");
-});
+$("btn-lock").addEventListener("click", lockToggle);
 $("btn-lsc").addEventListener("click", () => {
   const L = LSC_MODES[ui.tab]; if(!L) return;
   const m = L.includes(lsMode[ui.tab]) ? lsMode[ui.tab] : "", nx = L[(L.indexOf(m) + 1) % L.length];
@@ -8277,7 +8302,7 @@ function openPhoto(){
   const kindEl = el.querySelector("#ph-kind"), paintKind = () => kindEl.querySelectorAll("[data-mk]").forEach(b => b.setAttribute("aria-selected", String(b.dataset.mk === kind)));
   paintKind();
   kindEl.addEventListener("click", e => { const b = e.target.closest("[data-mk]"); if(!b || !drop.isConnected || stat.hidden === false) return; kind = b.dataset.mk; paintKind();
-    if(lastLines){ setMatchKind(kind); showResults(poolOnly(matchLines(lastLines))); }   // the same photo, matched again as the new kind
+    if(lastLines){ setMatchKind(kind); showResults(dropWeak(poolOnly(matchLines(lastLines)))); }   // the same photo, matched again as the new kind
   });
   getSample().then(x => { sp = x; if(!x) return; el.querySelector("#ph-claude").innerHTML = `<label class="toggle"><input type="checkbox" id="ph-use"> Claude로 읽기 (더 정확해요. 로그인한 내 계정의 사용량을 써요)</label>`; el.querySelector("#ph-use").addEventListener("change", e => { useClaude = e.target.checked; }); });
   const drop = el.querySelector("#ph-drop");
@@ -8332,8 +8357,8 @@ function openPhoto(){
       }
       const t0 = performance.now(), mw = "읽은 글자를 아이템 이름과 맞추는 중";
       show(1 - MATCH, mw); await warmMatch(lines, f => show(1 - MATCH + MATCH * 0.95 * f, mw));
-      lastLines = lines.filter(l => l && l.trim());
-      const found = poolOnly(matchLines(lastLines)); ocrT.match += performance.now() - t0;
+      lastLines = lines.filter(l => l && l.trim() && !uiLine(l));
+      const found = dropWeak(poolOnly(matchLines(lastLines))); ocrT.match += performance.now() - t0;
       show(1);
       showResults(found);
     }catch(e){
