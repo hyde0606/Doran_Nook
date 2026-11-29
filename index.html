@@ -2304,15 +2304,15 @@ if(window.DN_SERVER) document.documentElement.classList.add("srv");   // own ser
 const SRV = !!window.DN_SERVER;
 if(SRV) document.querySelector(".tl-dream").textContent = "자랑";
 /* ---------- View state (kept per device) ---------- */
-const ui = { tab:"item", cat:0, cats:[], fo:"all", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1, liked:false, view:"list", sort:"base", limit:0,
-  mmon:"all", msort:"base", vpers:-1, vgen:-1, vbm:false, vsort:"rand", q:"" };
+const ui = { tab:"item", cat:0, cats:[], fo:"all", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1, liked:false, view:"list", sort:"name", limit:0,
+  mmon:"all", msort:"name", vpers:-1, vgen:-1, vbm:false, vsort:"name", q:"" };
 // Each bottom tab remembers its own category, status tab and 좋아요 switch.
 const TABS = ["item", "museum", "villager", "dream", "trade", "todo", "island"];
 const TAB_DEF = {item:{cat:0, fo:"all"}, museum:{cat:-1, fo:"all"}, villager:{cat:-1, fo:"all"}, dream:{cat:-1, fo:SRV ? "all" : "new"}, trade:{cat:-1, fo:"all"}, todo:{cat:-1, fo:"day"}, island:{cat:-1, fo:"land"}};
 const mem = {}; TABS.forEach(t => mem[t] = {...TAB_DEF[t], liked:false, cats:[]});
-const SORTS = {base:"랜덤", name:"이름 순", buyD:"구매가 높은 순", buyA:"구매가 낮은 순", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
-const MSORTS = {base:"랜덤", name:"이름 순", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
-const VSORTS = {rand:"랜덤", name:"이름 순", bday:"생일 순", species:"종족 순"};
+const SORTS = {name:"이름 순", base:"랜덤", buyD:"구매가 높은 순", buyA:"구매가 낮은 순", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
+const MSORTS = {name:"이름 순", base:"랜덤", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
+const VSORTS = {name:"이름 순", rand:"랜덤", bday:"생일 순", species:"종족 순"};
 const MMON = {all:"전부", now:"이번 달에 나오는 것", new:"이번 달 새로 나온 것", last:"이번 달이 마지막인 것"};
 const TAB_FO = {
   item: [["all","전체"], ["none","미보유"], ["part","일부 보유","일부"], ["done","완료"]],
@@ -2465,7 +2465,7 @@ function passCatalog(it){
   if(!ui.showNC && it.st===3) return false;
   return true;
 }
-function itemFiltersActive(){ return (ui.new3?1:0) + (ui.diy?1:0) + (ui.remake?1:0) + (ui.src>=0?1:0); }
+function itemFiltersActive(){ return (ui.new3?1:0) + (ui.diy?1:0) + (ui.remake?1:0) + (srcOn()?1:0); }
 function museumFiltersActive(){ return ui.mmon !== "all" ? 1 : 0; }
 function passItem(it){
   if(ui.liked && !like.has(it.id)) return false;
@@ -2477,7 +2477,7 @@ function passItem(it){
   if(ui.new3 && !isNew(it)) return false;
   if(ui.diy && !(it.fl & 1)) return false;
   if(ui.remake && !(it.fl & 2)) return false;
-  if(ui.src >= 0 && !it.src.includes(ui.src)) return false;
+  if(srcOn() && !srcList().some(x => it.src.includes(x))) return false;
   return true;
 }
 function matchesFilters(it){
@@ -2504,13 +2504,17 @@ function searchList(q){
 /* ---------- Rendering ---------- */
 function ownedIn(list){ let n=0; for(const it of list) if(own.has(it.id)) n++; return n; }
 const COLL = new Intl.Collator("ko");
+// v51 이름 순 (너굴 포털과 같게): 첫 글자가 숫자 → 영어 → 한글 → 그 밖의 순, 같은 묶음 안에서는 글자 순 (2021년 < 2층)
+const NAME_COLL = new Intl.Collator("ko");
+function nameCls(t){ const c = String(t || "").trimStart().charAt(0); return /[0-9０-９]/.test(c) ? 0 : /[A-Za-zＡ-Ｚａ-ｚ]/.test(c) ? 1 : /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(c) ? 2 : 3; }
+function nameCmp(a, b){ return nameCls(a) - nameCls(b) || NAME_COLL.compare(a, b); }
 let RSEED = (Math.random() * 4294967296) >>> 0;   // v48: 랜덤 정렬 씨앗. 열 때마다, 랜덤을 누를 때마다 바뀜
 function rkey(k){ let h = RSEED ^ 2166136261; k = String(k); for(let i = 0; i < k.length; i++){ h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; }
 const rsort = (L, id) => L.map(x => [rkey(id(x)), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
 function sortList(list){
   const so = ui.tab === "museum" ? ui.msort : ui.sort;
   if(so === "base") return rsort(list, it => it.id);
-  if(so === "name") return list.slice().sort((a,b) => COLL.compare(a.ko, b.ko));
+  if(so === "name") return list.slice().sort((a,b) => nameCmp(a.ko, b.ko));
   const key = so.startsWith("buy") ? buyPrice : (it => it.sell), d = so.endsWith("D") ? -1 : 1;
   return list.slice().sort((a,b) => { const x = key(a), y = key(b); return !x && !y ? 0 : !x ? 1 : !y ? -1 : d * (x - y); });
 }
@@ -2595,7 +2599,7 @@ function renderHead0(){
   const kl = ui.cat < 0 ? "" : museum ? "박물관" : isCat ? "카탈로그" : "카탈로그 아님";
   const done = all.length && o === all.length && ui.cat !== -3;
   setPick(catLabel(ui.cat), kl, !museum && isCat === false ? "nc" : "", done ? `<span class="done-mark">완성</span>` : `${fmt(o)}/${fmt(all.length)}`);
-  setBadge(museum ? museumFiltersActive() + (ui.msort !== "base" ? 1 : 0) : catalogFiltersActive() + itemFiltersActive() + (ui.sort !== "base" ? 1 : 0));
+  setBadge(museum ? museumFiltersActive() + (ui.msort !== "name" ? 1 : 0) : catalogFiltersActive() + itemFiltersActive() + (ui.sort !== "name" ? 1 : 0));
   // tab counts follow the other filters
   const base = all.filter(it => passItem(it) && passCatalog(it)), c = {all:base.length, none:0, part:0, done:0};
   base.forEach(it => c[ownState(it)]++);
@@ -2684,7 +2688,7 @@ $("tabs").addEventListener("click", e => { const b = e.target.closest("button");
   ui.fo = ui.tab === "item" ? foToggle(ui.fo, b.dataset.fo) : b.dataset.fo; ui.limit = 0; saveView(); render(); $("page").scrollTo({top:0}); });
 if(false) $("active").addEventListener("click", e => {
   const b = e.target.closest("button"); if(!b) return; const k = b.dataset.k;
-  if(k==="fo") ui.fo="all"; else if(k==="src") ui.src=-1; else if(k==="sort") ui.sort="base"; else if(k==="buyable" || k==="new3" || k==="diy" || k==="remake" || k==="liked") ui[k]=false; else ui[k]=true;
+  if(k==="fo") ui.fo="all"; else if(k==="src") ui.src=-1; else if(k==="sort") ui.sort="name"; else if(k==="buyable" || k==="new3" || k==="diy" || k==="remake" || k==="liked") ui[k]=false; else ui[k]=true;
   ui.limit=0; saveView(); render();
 });
 $("more-btn").addEventListener("click", () => { ui.limit = (ui.limit || PAGE) + PAGE; render(); });
@@ -3108,6 +3112,10 @@ function viewSpec(T){
   return {cat: T === "item" || T === "museum" || T === "villager", filt: F, sort, setting};
 }
 const SRC_NAME = i => i >= 0 ? SOURCES[i] : "전체";
+function srcList(){ return Array.isArray(ui.src) ? ui.src : ui.src >= 0 ? [ui.src] : []; }
+function srcOn(){ return srcList().length > 0; }
+function srcLabel(){ const L = srcList(); return !L.length ? "전체" : L.length === 1 ? SOURCES[L[0]] : `${SOURCES[L[0]]} 외 ${L.length - 1}개`; }
+function srcToggle(i){ if(i < 0){ ui.src = -1; return; } const L = srcList().slice(), k = L.indexOf(i); if(k >= 0) L.splice(k, 1); else L.push(i); ui.src = L.length ? L : -1; }
 // what is switched on right now, in words, for the box pill and the ribbon
 function viewActive(T){
   const f = [];
@@ -3115,14 +3123,14 @@ function viewActive(T){
   let s = null;
   if(T === "item"){
     if(ui.buyable) f.push("다시 살 수 있는 것만"); else { if(!ui.showNS) f.push("비매품 숨김"); if(!ui.showNC) f.push("카탈로그 외 숨김"); }
-    if(ui.new3) f.push("3.0 신규만"); if(ui.diy) f.push("DIY 레시피"); if(ui.remake) f.push("리폼"); if(ui.src >= 0) f.push("얻는 법: " + SRC_NAME(ui.src));
-    if(ui.sort !== "base") s = SORTS[ui.sort];
+    if(ui.new3) f.push("3.0 신규만"); if(ui.diy) f.push("DIY 레시피"); if(ui.remake) f.push("리폼"); if(srcOn()) f.push("얻는 법: " + srcLabel());
+    if(ui.sort !== "name") s = SORTS[ui.sort];
   } else if(T === "museum"){
     if(ui.mmon !== "all") f.push(MMON[ui.mmon]);
-    if(ui.msort !== "base") s = MSORTS[ui.msort];
+    if(ui.msort !== "name") s = MSORTS[ui.msort];
   } else if(T === "villager"){
     if(ui.vpers >= 0) f.push(PERS_KO[ui.vpers]); if(ui.vgen >= 0) f.push(ui.vgen ? "여자" : "남자"); if(ui.vbm) f.push(`${NOW_M + 1}월 생일`);
-    if(ui.vsort !== "rand") s = VSORTS[ui.vsort];
+    if(ui.vsort !== "name") s = VSORTS[ui.vsort];
   } else if(T === "dream"){
     if(shCat() >= 10) f.push("내 글만");
     if(shCat() % 10) s = SH_SORTS[shCat() % 10][1];
@@ -3133,9 +3141,9 @@ function viewActive(T){
 }
 function viewReset(T){
   ui.liked = false;
-  if(T === "item") Object.assign(ui, {sort:"base", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1});
-  else if(T === "museum") Object.assign(ui, {msort:"base", mmon:"all"});
-  else if(T === "villager") Object.assign(ui, {vsort:"rand", vpers:-1, vgen:-1, vbm:false});
+  if(T === "item") Object.assign(ui, {sort:"name", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1});
+  else if(T === "museum") Object.assign(ui, {msort:"name", mmon:"all"});
+  else if(T === "villager") Object.assign(ui, {vsort:"name", vpers:-1, vgen:-1, vbm:false});
   else if(T === "dream") ui.cat = 0;
   else if(T === "trade") ui.cat = -1;
 }
@@ -3197,14 +3205,16 @@ function openSrcPick(done){
     <label class="sbox"><svg><use href="#i-search"/></svg><input type="search" id="src-q" placeholder="얻는 법 (초성도 돼요)" autocomplete="off" enterkeyhint="search"></label>
     <div class="res" id="src-res"></div>`);
   const inp = s.el.querySelector("#src-q"), out = s.el.querySelector("#src-res");
-  const row = i => `<button class="srow" type="button" data-src="${i}" aria-pressed="${ui.src === i}"><span class="tx"><b>${esc(SRC_NAME(i))}</b><span class="num">${i < 0 ? "얻는 법으로 거르지 않아요" : `아이템 ${fmt(cnt[i])}개`}</span></span><span class="ck"><svg><use href="#i-check"/></svg></span></button>`;
+  const row = i => `<button class="srow" type="button" data-src="${i}" aria-pressed="${i < 0 ? !srcOn() : srcList().includes(i)}"><span class="tx"><b>${esc(SRC_NAME(i))}</b><span class="num">${i < 0 ? "얻는 법으로 거르지 않아요" : `아이템 ${fmt(cnt[i])}개`}</span></span><span class="ck"><svg><use href="#i-check"/></svg></span></button>`;
   const paint = () => {
     const q = inp.value.trim(); let L = ord;
     if(q){ const m = KS.matcher(q), hits = []; ord.forEach(i => { const r = m(KS.norm(SOURCES[i]), "", {}); if(r >= 0) hits.push([r, i]); }); L = hits.sort((a, b) => a[0] - b[0]).map(h => h[1]); }
     out.innerHTML = (q ? "" : row(-1)) + (L.length ? L.map(row).join("") : `<p class="sub">"${esc(q)}"에 맞는 얻는 법이 없어요.</p>`);
   };
   inp.addEventListener("input", paint); paint();
-  out.addEventListener("click", e => { const b = e.target.closest("[data-src]"); if(!b) return; ui.src = +b.dataset.src; s.close(); done(); });
+  // v51: several at once; each tap turns one on or off, 전체 clears them. Closing goes back to the 보기 window.
+  out.addEventListener("click", e => { const b = e.target.closest("[data-src]"); if(!b) return; srcToggle(+b.dataset.src);
+    out.querySelectorAll("[data-src]").forEach(x => { const i = +x.dataset.src; x.setAttribute("aria-pressed", String(i < 0 ? !srcOn() : srcList().includes(i))); }); done(); });
 }
 // 할 일 찾기: the big box on the 할 일 tab (the four lists are already the tabs under it)
 function openTodoFind(){
@@ -3299,7 +3309,7 @@ function openFind(jump){
       else if(T === "dream") ui.cat = shCat() % 10;
       else if(T === "trade") ui.cat = -1;
     } else {
-      if(LSC_MODES[T]) lsMode[T] = ""; if(T === "item") ui.sort = "base"; else if(T === "museum") ui.msort = "base"; else if(T === "villager") ui.vsort = "rand"; else if(T === "dream") ui.cat = shCat() >= 10 ? 10 : 0;
+      if(LSC_MODES[T]) lsMode[T] = ""; if(T === "item") ui.sort = "name"; else if(T === "museum") ui.msort = "name"; else if(T === "villager") ui.vsort = "name"; else if(T === "dream") ui.cat = shCat() >= 10 ? 10 : 0;
     }
     toast(`${PNAME[page]}${page === "cat" ? "를" : "을"} 처음으로 돌렸어요. 적용을 눌러야 목록이 바뀌어요`);
   };
@@ -3315,7 +3325,7 @@ function openFind(jump){
     V.filt.forEach(r => {
       if(r.kind === "sw"){ const b = s.el.querySelector(`[data-vk="${r.k}"]`), dis = !!(r.dis && r.dis()); b.setAttribute("aria-checked", !!r.get()); b.disabled = dis; b.closest(".opt").classList.toggle("off", dis); }
       else if(r.kind === "radio") s.el.querySelectorAll(`[data-vg="${r.k}"] button`).forEach(b => b.setAttribute("aria-checked", String(r.get()) === b.dataset.v));
-      else if(r.kind === "src"){ const b = s.el.querySelector("#v-src span"); b.textContent = SRC_NAME(ui.src); }
+      else if(r.kind === "src"){ const b = s.el.querySelector("#v-src span"); b.textContent = srcLabel(); }
     });
     if(V.sort) s.el.querySelectorAll('[data-vg="_sort"] button').forEach(b => b.setAttribute("aria-checked", String(V.sort.get()) === b.dataset.v));
     s.el.querySelectorAll('[data-vg="_lsc"] button').forEach(b => b.setAttribute("aria-checked", String((lsMode[T] || "") === b.dataset.v)));
@@ -3443,7 +3453,7 @@ function openMuseumFilters(){
     `<p class="sub">사이트를 다시 열면 정렬과 이번 달은 처음으로 돌아가고, 반구는 그대로 남아요.</p>`,
     g => g === "hemi" ? HEMI : ui[g],
     (g, v) => { if(g === "hemi"){ HEMI = v; try{ localStorage.setItem(KEY + ":hemi", HEMI); }catch(e){} } else ui[g] = v; },
-    () => { ui.msort = "base"; ui.mmon = "all"; });
+    () => { ui.msort = "name"; ui.mmon = "all"; });
 }
 function openVilFilters(){
   openSmallFilters("필터와 정렬",
@@ -3454,7 +3464,7 @@ function openVilFilters(){
     `<p class="sub">사이트를 다시 열면 정렬과 필터는 처음으로 돌아가요.</p>`,
     g => ui[g],
     (g, v) => { ui[g] = g === "vsort" ? v : g === "vbm" ? v === "true" : +v; },
-    () => { ui.vsort = "rand"; ui.vpers = -1; ui.vgen = -1; ui.vbm = false; });
+    () => { ui.vsort = "name"; ui.vpers = -1; ui.vgen = -1; ui.vbm = false; });
 }
 function openFilters(){
   if(ui.tab === "museum") return openMuseumFilters();
@@ -3483,7 +3493,7 @@ function openFilters(){
     const w = e.target.closest(".sw"), r = e.target.closest(".radios[data-g=sort] button");
     if(r){ ui.sort = r.dataset.v; sync(); }
     else if(w){ const k = w.dataset.k; ui[k] = !ui[k]; sync(); }
-    else if(e.target.closest("#f-reset")){ ui.sort="base"; ui.buyable=false; ui.showNS=true; ui.showNC=true; ui.new3=false; ui.diy=false; ui.remake=false; ui.src=-1; sync(); }
+    else if(e.target.closest("#f-reset")){ ui.sort="name"; ui.buyable=false; ui.showNS=true; ui.showNC=true; ui.new3=false; ui.diy=false; ui.remake=false; ui.src=-1; sync(); }
   });
 }
 $("btn-filt").addEventListener("click", () => ui.tab === "island" ? openIslandShare() : ui.tab === "todo" ? todoFiltClick() : ui.tab === "dream" ? (SRV ? openShowForm() : openDreamForm()) : ui.tab === "trade" ? openTradeForm() : openFind("filt"));
@@ -3540,7 +3550,7 @@ function passVil(v){
 }
 const vilIn = (v, fo) => fo === "res" ? res.has(v.f) : fo === "photo" ? hasPhoto(v) : fo === "nophoto" ? !hasPhoto(v) : true;
 function sortVil(L){
-  const byName = (a, b) => COLL.compare(a.ko, b.ko);
+  const byName = (a, b) => nameCmp(a.ko, b.ko);
   if(ui.vsort === "bday"){ const now = (NOW_M + 1) * 100 + new Date().getDate(), k = v => (v.bd - now + 1300) % 1300; return L.slice().sort((a, b) => k(a) - k(b) || byName(a, b)); }
   if(ui.vsort === "species") return L.slice().sort((a, b) => COLL.compare(VSP[a.sp], VSP[b.sp]) || byName(a, b));
   if(ui.vsort === "rand") return rsort(L, v => v.f);
@@ -3567,7 +3577,7 @@ function renderVillagerHead(){
   base.forEach(v => { if(res.has(v.f)) c.res++; hasPhoto(v) ? c.photo++ : c.nophoto++; });
   const n = L.filter(hasPhoto).length, done = L.length && n === L.length && ui.cat !== -3;
   setPick(vilLabel(ui.cat), "주민", "", done ? `<span class="done-mark">사진 완성</span>` : `사진 ${fmt(n)}/${fmt(L.length)}`);
-  setBadge(vilFiltersActive() + (ui.vsort !== "rand" ? 1 : 0));
+  setBadge(vilFiltersActive() + (ui.vsort !== "name" ? 1 : 0));
   setTabs(c);
 }
 function villagerStats(){ return `<span>주민 사진 <b>${fmt(VIL.filter(hasPhoto).length)}/${fmt(VIL.length)}</b></span><span>우리 섬 <b>${fmt(res.size)}명</b></span><span>좋아하는 주민 <b>${fmt(vlike.size)}명</b></span>`; }
