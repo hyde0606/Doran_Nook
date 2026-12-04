@@ -140,7 +140,7 @@ async function overCap(db, k){
 const FULL = () => fail("full_day", 503);
 /* ---------- trade posts ---------- */
 const TYPES = ["want", "sell", "free"];
-const SERVICES = ["turnip", "shop", "catalog", "help"];   // 무 섬 입장, 상점 구경, 만지작(카탈로그 등록), 그 밖의 부탁
+const SERVICES = ["turnip", "shop", "catalog", "help", "job"];   // 무 섬 입장, 상점 구경, 만지작(카탈로그 등록), 그 밖의 부탁, 섬 알바(v57)
 // No cash trades: bank words, pay apps, gift cards, and "number + 원".
 const CASH = /(계좌|입금|송금|현금|현거래|현질|(?<![가-힣])토스(?![터트])|카카오\s*페이|카페이|네이버\s*페이|페이코|문상|문화\s*상품권|컬[쳐처]\s*랜드|해피\s*머니|기프티콘|기프트\s*카드|상품권|페이팔|paypal|venmo|₩|krw|\d[\d,.\s]*(만|천)?\s*원(?!하|해|할|함|했|합|래|룸|피스|목|석|숭이|두|형|예|반|통|뿔|탁|더|소|심|시|승|\s*포인트)|만\s*원(?!하|해|할|함|했|합))/i;
 // Post text keeps line breaks (at most one empty line in a row); everything else like cleanText.
