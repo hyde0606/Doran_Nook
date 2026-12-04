@@ -1519,6 +1519,19 @@ kbd{font-family:var(--f-display); font-size:13.5px; line-height:22px; min-width:
 .artbox .tag{font-size:13px; padding:2px 10px; border-radius:8px; flex:none}
 .artbox p{flex:1 1 180px; min-width:0; font-size:14px; line-height:1.5}
 .artbox .pill{flex:none}
+/* v53 미술품 구별법 */
+.arttell{flex:1 1 100%; min-width:0; display:grid; gap:8px; padding:10px 12px; border-radius:12px; background:var(--paper2)}
+.arttell > b{font-family:var(--f-display); font-weight:400; font-size:15px; color:var(--h-ink)}
+.arttell > span{font-size:14.5px; line-height:1.5; word-break:keep-all; overflow-wrap:anywhere; text-wrap:pretty}
+.artcmp{display:flex; flex-wrap:wrap; gap:14px}
+.artcmp figure{margin:0; display:grid; justify-items:center; gap:4px}
+.artcmp .tag{font-size:12.5px; padding:1px 8px; border-radius:8px}
+/* v53 박물관 빠른 칸 */
+.mquick{display:grid; grid-template-columns:repeat(2, minmax(0, 1fr)); gap:8px; margin:0 0 14px; max-width:480px}
+.mquick .pill{min-height:44px; padding:8px 10px; line-height:1.25; word-break:keep-all; text-wrap:balance; text-align:center}
+.mquick .pill .fi{flex:none}
+.mquick .pill.leaf .fi{color:var(--leaf-ink)}
+@media (max-width:340px){ .mquick .pill .fi{display:none} }
 /* 찾기 status chips */
 .sfo{display:flex; flex-wrap:wrap; gap:6px; margin:2px 0 10px}
 .sfo button{display:inline-flex; align-items:center; gap:6px; height:32px; padding:0 12px; border-radius:16px; border:0; background:var(--chip); color:var(--ink); font-size:13.5px; white-space:nowrap}
@@ -2030,6 +2043,7 @@ html.lscB .card.li .meta .tag:last-child{margin-right:0}
   </div>
   <div class="vrib" id="vrib" role="status" hidden></div>
   <div class="stats num" id="p-stats"></div>
+  <div class="mquick" id="mquick" hidden></div>
   <div class="grid" id="grid"></div>
   <div class="more" id="more" hidden><button class="pill soil" type="button" id="more-btn">더 보기</button></div>
 </main>
@@ -2144,6 +2158,10 @@ function setCats(L){ L = [...new Set(L)].sort((a, b) => a - b); if(!L.length){ u
 // Creature months: D.cm = {id: [north mask, south mask]}, bit 0 = January.
 const CM = D.cm || {};
 const NOW_M = new Date().getMonth();
+/* v53: 생물 시간표. CR_T[id] = 북반구 12달 + 남반구 12달(글자 = 시간 번호, "." = 안 나옴), CR_H[번호] = 24시간 비트(0시 = 1) */
+const CR_T = {"202231":".....444....44.........4","202263":"......222...222.........","202252":".....1111...111........1","202277":".......0000..0000.......","202268":"2222.....222...2222222..","202223":"...222222...222......222","202235":"........2222..2222......","202226":"....2222....22........22","202278":"......000...000.........","202282":".....2222...222........2","202271":".......222...222........","202245":"...44444444.44444....444","202279":".....1111...111........1","200329":"222222222222222222222222","204193":"..111...111...111...111.","202259":"...222222...222......222","202260":"......00....00..........","205254":"444444444444444444444444","202215":"222.......22....22222...","202269":"222222222222222222222222","202248":"...44444444.44444....444","202266":"222222222222222222222222","204192":"...3333333..3333.....333","202274":"2222......22....222222..","202246":"....44444...444.......44","204204":"333333333333333333333333","202251":".....0000...000........0","202267":"222222222222222222222222","202265":"..222222222.22222...2222","202227":"111111111111111111111111","204194":"....444444..4444......44","202272":".....22222..2222.......2","204202":"....222222..2222......22","202229":"....111111..1111......11","204201":"000000000000000000000000","202276":"....222222..2222......22","202228":"..222...............222.","204191":"....444444..4444......44","202262":"33........33....3333....","200328":"222222222222222222222222","202232":"444444444444444444444444","202258":"...222222...222......222","202220":"111111111111111111111111","202236":"22.........2.....222....","204203":".....2222...222........2","202283":"22222......2.....222222.","202238":"..1111..222...222...1111","202280":".....1111...111........1","202222":"...22222....22.......222","202284":"222222222222222222222222","202261":"...22222222.22222....222","202250":".....1111...111........1","202254":".....3333...333........3","202242":"........2.....2.........","202239":"..1111..222...222...1111","202233":"222......222...222222...","202270":"22222222...222...2222222","202225":"..22222.....2.......2222","202243":"........2.....2.........","202237":"......222...222.........","202241":"111........1.....1111...","202219":"222222222222222222222222","202224":".......11....11.........","202264":"222222222222222222222222","202244":"........111...111.......","202247":"....111111..1111......11","204189":"222.....2222..2222222...","202275":"2222..222.22222.222222..","202273":"111.......11....11111...","202234":"222222222222222222222222","202255":"222........2.....2222...","202281":".....1111...111........1","202221":"444444444444444444444444","204190":".....22222..2222.......2","202249":".....5555...555........5","202253":".....1111...111........1","202216":"444444444444444444444444","202256":"...22222222.22222....222","202217":"111111111111111111111111","202257":"...222222...222......222","200588":"222222222222222222222222","200591":"222222222222222222222222","200619":"eeeeeeeeeeeeeeeeeeeeeeee","200585":"........bb....bb........","200596":".....8888...888........8","200618":"......66....66..........","200590":"iiiiii..iiii..iiiiiiiiii","200617":"........888...888.......","203482":"......88....88..........","200630":"......jjjjj.jjjjj.......","200599":".222222222..2222...22222","200623":"..66666.....6.......6666","200592":"777777777777777777777777","200625":"..aaaa..aa....aa....aaaa","200608":"..22222222..2222....2222","200611":"222222222222222222222222","200622":"222222222222222222222222","200634":"22222.....22....2222222.","203487":"....22222...222.......22","203484":"...ffffff...fff......fff","200641":"......22....22..........","200605":".......bbbb..bbbb.......","200606":".....hhhh...hhh........h","200627":"888..8888..8888..8888..8","200647":"..6666...6.....6....6666","200594":"....bbbbb...bbb.......bb","205157":"...eeeeee...eee......eee","200631":".....eeee...eee........e","200650":"....22..222...222.....22","200603":".....7.................7","200644":"...bbbbbbbb.bbbbb....bbb","200642":"........88....88........","200626":"aaaaaa..aaaa..aaaaaaaaaa","200643":"222222222222222222222222","200633":"...22222222.22222....222","200614":"......222...222.........","200639":"......dd....dd..........","200584":"66.666666..6666..666.666","200645":"...22222....22.......222","200607":"..666666666.66666...6666","200624":"......22....22..........","200648":".......bbbb..bbbb.......","200587":"....bbbbb...bbb.......bb","200651":"eeeeeeeeeeeeeeeeeeeeeeee","200604":"22.........2.....222....","205339":"22........22....2222....","200601":"......cc....cc..........","200620":"...666666...666......666","200652":"...777777...777......777","200609":"222222222222222222222222","200586":"....fffff...fff.......ff","200649":".......66....66.........","200602":"......88....88..........","200613":"......666...666.........","200598":"..666666666.66666...6666","200636":"........ggg...ggg.......","200637":"......dd....dd..........","203478":"bbbbbbbbbbbbbbbbbbbbbbbb","203479":"....aaaa....aa........aa","200595":"...6666666..6666.....666","200582":"......66....66..........","203485":"......22....22..........","203483":"..eeeeeeee..eeee....eeee","200616":"......222...222.........","200635":"....666666..6666......66","200612":"......88....88..........","200640":"....777777..7777......77","200610":"..aaaa..............aaaa","200628":"999999..9999..9999999999","200621":"......66....66..........","203477":"...aaaaa....aa.......aaa","200653":"......88....88..........","200615":"......88....88..........","200646":"7777......77....777777..","200632":"......22....22..........","200597":"222222222222222222222222","203480":".....222....22.........2","200600":"......88....88..........","200583":"..aaaaaaa...aaa.....aaaa","200638":"......88....88..........","202855":"....000000..0000......00","202839":"222222222222222222222222","202845":"111111111111111111111111","202843":"222222222222222222222222","202833":"22......2222..222222....","207191":".....222222.22222......2","202844":".......11....11.........","202848":".........333...333......","202850":"2222......22....222222..","207214":"....22222...222.......22","207308":"22222.....22....2222222.","202832":"222222222222222222222222","202840":"222222222222222222222222","207228":"...22222....22.......222","202854":"222222222222222222222222","202620":"2222222..2222..222222222","207303":"11........11....1111....","202830":".....2222...222........2","202849":"2..222.....2.....22..222","206920":"..3333..............3333","207245":"......222...222.........","202847":".....1111...111........1","202846":"11......1111..111111....","202841":"222222222222222222222222","202831":"....22222...222.......22","202834":"..222...2222..2222..222.","207278":"222222222222222222222222","202856":"..1111..111...111...1111","207267":"....11111...111.......11","202852":"222.......22....22222...","207252":"..222...222...222...222.","202858":"......5555..5555........","202835":"1....11111111111111....1","207411":".....2222222222222.....2","202838":"222222222222222222222222","202853":"..22................22..","202857":"......333...333.........","207318":"22.......222...22222....","202842":"2222......22....222222..","207203":"....1111....11........11"};
+const CR_H = [2097136, 16712191, 16777215, 14680079, 65024, 14745103, 130816, 16252943, 16646399, 8323072, 524272, 524032, 458992, 8388863, 16253183, 65280, 131056, 16646159, 8454143, 393456];
+function crNow(it){ const t = CR_T[it.id], d = new Date(); if(!t) return false; const c = t[(HEMI === "s" ? 12 : 0) + d.getMonth()]; return c !== "." && !!(CR_H[parseInt(c, 36)] & (1 << d.getHours())); }
 function monthMask(it){ const c = CM[it.id]; return c ? c[HEMI === "s" ? 1 : 0] : -1; }
 function monthState(it){   // "" | "new" (new this month) | "last" (last month to catch) | "off" (not this month)
   const m = monthMask(it); if(m < 0 || m === 4095) return "";
@@ -2333,7 +2351,7 @@ const mem = {}; TABS.forEach(t => mem[t] = {...TAB_DEF[t], liked:false, cats:[]}
 const SORTS = {name:"이름 순", base:"랜덤", buyD:"구매가 높은 순", buyA:"구매가 낮은 순", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
 const MSORTS = {name:"이름 순", base:"랜덤", sellD:"판매가 높은 순", sellA:"판매가 낮은 순"};
 const VSORTS = {name:"이름 순", rand:"랜덤", bday:"생일 순", species:"종족 순"};
-const MMON = {all:"전부", now:"이번 달에 나오는 것", new:"이번 달 새로 나온 것", last:"이번 달이 마지막인 것"};
+const MMON = {all:"전부", hour:"지금 잡히는 것", now:"이번 달에 나오는 것", new:"이번 달 새로 나온 것", last:"이번 달이 마지막인 것"};
 const TAB_FO = {
   item: [["all","전체"], ["none","미보유"], ["part","일부 보유","일부"], ["done","완료"]],
   museum: [["all","전체"], ["none","미기증"], ["done","기증 완료","기증"]],
@@ -2499,6 +2517,7 @@ function passItem(it){
   if(ui.liked && !like.has(it.id)) return false;
   if(ui.tab === "museum"){
     if(ui.mmon === "all") return true;
+    if(ui.mmon === "hour") return crNow(it);
     const m = monthState(it); if(monthMask(it) < 0) return false;
     return ui.mmon === "now" ? m !== "off" : m === ui.mmon;
   }
@@ -2552,11 +2571,20 @@ function sortList(list){
   return list.slice().sort((a,b) => { const x = key(a), y = key(b); return !x && !y ? 0 : !x ? 1 : !y ? -1 : d * (x - y); });
 }
 let NAVHOOK = null;   // set by BK below: notes a change of screen as a new history entry
+// v53: 박물관 빠른 칸 — 생물이 보이는 분류에서만
+function renderMQuick(){
+  const el = $("mquick"), L = viewCats();
+  const show = ui.tab === "museum" && (!L || L.some(c => c >= 28 && c <= 30));
+  el.hidden = !show; if(!show){ el.innerHTML = ""; return; }
+  const b = (k, ic, t, on) => `<button class="pill ${on ? "leaf" : "ghost"}" type="button" data-mq="${k}" aria-pressed="${on}">${ico(ic)}<span>${t}</span></button>`;
+  el.innerHTML = b("hour", "clock", "지금 잡히는 미기증", ui.mmon === "hour" && ui.fo === "none") + b("last", "cal", "이번 달 끝", ui.mmon === "last");
+}
 function render(){
   if(NAVHOOK) NAVHOOK();
   renderTabbar();
   document.body.classList.toggle("isl-on", ui.tab === "island");
   $("welcome").classList.toggle("tabhide", ui.tab !== "item");
+  renderMQuick();
   if(ui.tab === "villager") return renderVillagers();
   if(ui.tab === "dream") return SRV ? renderShows() : renderDreams();
   if(ui.tab === "trade") return renderTrades();
@@ -2724,6 +2752,14 @@ if(false) $("active").addEventListener("click", e => {
   if(k==="fo") ui.fo="all"; else if(k==="src") ui.src=-1; else if(k==="sort") ui.sort="name"; else if(k==="buyable" || k==="new3" || k==="diy" || k==="remake" || k==="liked") ui[k]=false; else ui[k]=true;
   ui.limit=0; saveView(); render();
 });
+$("mquick").addEventListener("click", e => {
+  const b = e.target.closest("[data-mq]"); if(!b) return; const on = b.getAttribute("aria-pressed") === "true";
+  if(b.dataset.mq === "hour"){ ui.mmon = on ? "all" : "hour"; ui.fo = on ? "all" : "none"; } else ui.mmon = on ? "all" : "last";
+  ui.limit = 0; saveView(); renderTotals(); render(); $("page").scrollTo({top:0});
+});
+// "지금 잡히는 것"을 보고 있으면 시각이 바뀔 때 목록을 다시 그려요
+let mqHour = new Date().getHours();
+setInterval(() => { const h = new Date().getHours(); if(h === mqHour) return; mqHour = h; if(ui.tab === "museum" && ui.mmon === "hour" && !$("layer").firstChild){ renderTotals(); render(); } }, 60000);
 $("more-btn").addEventListener("click", () => { ui.limit = (ui.limit || PAGE) + PAGE; render(); });
 
 /* ---------- Toast & sheets ---------- */
@@ -2967,13 +3003,17 @@ function crSeasonHTML(cr){
     <div class="tline st${here ? "" : " off"}">${ico("spark")}<b>${here ? `이번 달(${now + 1}월)에 나와요` : `이번 달(${now + 1}월)엔 안 나와요`}</b></div>
   </div>`;
 }
+// v53: 가짜가 있는 미술품의 구별법 (영어 이름 = 진품·가짜 같음)
+const ART_TELL = {"academic painting": "가짜는 오른쪽 위 구석에 커피 얼룩이 있어요.", "amazing painting": "가짜는 가운데 검은 옷 남자가 모자를 쓰지 않았어요.", "basic painting": "가짜는 소년 머리가 앞머리를 길게 내린 바가지 머리예요.", "detailed painting": "가짜는 꽃이 보라색이고, 왼쪽 가장자리에 도장과 서명이 없어요.", "famous painting": "가짜는 눈썹이 위로 치켜 올라가 있어요.", "graceful painting": "가짜는 목의 흰 옷깃이 없고, 여자가 그림을 꽉 채워요.", "jolly painting": "가짜는 몸통에 있는 아티초크가 없어요.", "moving painting": "가짜는 오른쪽 여자 뒤에 나무가 없고, 하늘과 날리는 꽃이 보여요.", "quaint painting": "가짜는 항아리에서 흐르는 우유 줄기가 굵어요.", "scary painting": "가짜는 눈썹이 안쪽 위로 올라가 슬퍼 보여요.", "scenic painting": "가짜는 왼쪽 아래 사냥꾼이 한 명뿐이에요.", "serene painting": "가짜는 안고 있는 족제비에 검은 무늬가 있어요.", "solemn painting": "가짜는 뒤쪽 남자가 손을 들어 흔들고 있어요.", "wild painting left half": "가짜는 번개 신이 흰색이 아니라 초록색이에요.", "wild painting right half": "가짜는 바람 신이 초록색이 아니라 흰색이에요.", "wistful painting": "가짜는 귀걸이가 별 모양이에요.", "ancient statue": "가짜는 머리에 더듬이 두 개가 있어요.", "beautiful statue": "가짜는 목걸이를 세 줄 하고 있어요.", "gallant statue": "가짜는 팔과 허리 사이에 책을 끼고 있어요.", "informative statue": "가짜는 돌이 파란색이에요. 진품은 칙칙한 회색이에요.", "motherly statue": "가짜는 늑대가 혀를 내밀고 있어요.", "mystic statue": "가짜는 귀걸이를 하고 있어요.", "robust statue": "가짜는 손목시계를 차고 있어요.", "rock-head statue": "가짜는 입꼬리가 살짝 올라가 웃고 있어요.", "tremendous statue": "가짜는 위에 뚜껑이 덮여 있어요.", "valiant statue": "가짜는 좌우가 뒤집혀 왼발이 앞으로 나와 있어요.", "warrior statue": "가짜는 삽을 들고 있어요."};
 function artBox(it){
   if(it.cat !== 23) return "";
   const tw = artTwin(it);
   const [cls, title, text] = it.sell
     ? ["gn", "진품", tw ? "박물관에 기증할 수 있어요. 여욱이 파는 미술품에는 이름이 같은 가짜도 있어요." : "박물관에 기증할 수 있어요. 이 미술품은 가짜가 없어서 여욱에게서 사면 언제나 진품이에요."]
     : ["fk", "가짜", "박물관에 기증할 수 없고 너굴 상점에 팔 수도 없어요. 집이나 섬을 꾸미는 데는 쓸 수 있어요."];
-  return `<div class="artbox"><span class="tag ${cls}">${title}</span><p>${text}</p>${tw ? `<button class="pill ghost" type="button" data-twin="${tw.id}">${tw.sell ? "진품 보기" : "가짜 보기"}</button>` : ""}</div>`;
+  const tell = tw && ART_TELL[it.en], pair = tw ? (it.sell ? [it, tw] : [tw, it]) : [];
+  const tellHTML = tell ? `<div class="arttell"><b>구별법</b><span>${esc(tell)}</span><div class="artcmp">${pair.map(x => `<figure>${framePic(x, 0, 72)}<figcaption class="tag ${x.sell ? "gn" : "fk"}">${x.sell ? "진품" : "가짜"}</figcaption></figure>`).join("")}</div></div>` : "";
+  return `<div class="artbox"><span class="tag ${cls}">${title}</span><p>${text}</p>${tellHTML}${tw ? `<button class="pill ghost" type="button" data-twin="${tw.id}">${tw.sell ? "진품 보기" : "가짜 보기"}</button>` : ""}</div>`;
 }
 function openDetail(it, startSel){
   const before = ownState(it) + like.has(it.id) + (like.get(it.id)||0);
@@ -3129,7 +3169,7 @@ function viewSpec(T){
     sort = {d:"가격이 없는 아이템은 맨 뒤로 가요.", opts:Object.entries(SORTS), get:() => ui.sort, set:v => { ui.sort = v; }};
   } else if(T === "museum"){
     liked("좋아요만", "♡를 누른 것만 보여요. 위쪽 하트 버튼과 같아요.");
-    rd("mmon", "이번 달", `${NOW_M + 1}월 기준이에요. 화석과 미술품은 이 필터를 켜면 빠져요.`, Object.entries(MMON), () => ui.mmon, v => { ui.mmon = v; });
+    rd("mmon", "나오는 때", `${NOW_M + 1}월 기준이에요. 화석과 미술품은 이 필터를 켜면 빠져요.`, Object.entries(MMON), () => ui.mmon, v => { ui.mmon = v; });
     sort = {d:"가격이 없는 것은 맨 뒤로 가요.", opts:Object.entries(MSORTS), get:() => ui.msort, set:v => { ui.msort = v; }};
     setting = {k:"hemi", t:"반구", d:"섬이 있는 반구에 따라 생물이 나오는 달이 달라요. 필터가 아니라 내 섬 설정이라 초기화를 눌러도 그대로예요.", opts:[["n", "북반구"], ["s", "남반구"]], get:() => HEMI, set:v => { HEMI = v; }};
   } else if(T === "villager"){
