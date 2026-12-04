@@ -489,6 +489,19 @@ textarea{width:100%; min-height:96px; border:0; background:var(--paper2); border
 .tr-tag.tr-sell{background:color-mix(in srgb, var(--sun) 40%, transparent); color:var(--ink)}
 .tr-tag.tr-free{background:var(--sprout); color:var(--leaf)}
 .tr-tag.tr-fin{background:var(--chip); color:var(--muted)}
+/* v57 말머리 */
+.tr-kds{display:inline-flex; gap:4px; flex-wrap:wrap; min-width:0}
+.tr-kd{font-family:var(--f-display); font-size:12.5px; line-height:1.2; padding:1px 6px; border-radius:7px; white-space:nowrap; background:var(--chip); color:var(--ink)}
+.tr-kd.k-vil{background:var(--plum-soft); color:var(--plum)}
+.tr-kd.k-catalog{background:var(--rcp-soft); color:var(--rcp-ink)}
+.tr-kd.k-visit{background:var(--sprout); color:var(--ink)}
+.tr-kd.k-job{background:color-mix(in srgb, var(--sun) 30%, transparent); color:var(--ink)}
+#tr-s .tr-kd{margin-left:4px}
+.tr-kinds{grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px; min-width:0}
+.tkc{display:inline-flex; align-items:center; gap:4px; min-height:36px; padding:4px 12px; border:0; border-radius:999px; background:var(--paper2); color:var(--ink); font-family:var(--f-display); font-size:14px; white-space:nowrap; cursor:pointer; box-shadow:0 2px 0 rgba(0,0,0,.12)}
+.tkc .num{font-family:var(--f-body); font-size:12px; color:var(--muted)}
+.tkc[aria-pressed="true"]{background:var(--leaf); color:var(--leaf-ink)}
+.tkc[aria-pressed="true"] .num{color:inherit; opacity:.85}
 .tr-h .tr-tm{margin-left:auto; font-size:12.5px; color:var(--muted); white-space:nowrap}
 .tr-items{display:grid; gap:8px; min-width:0}
 .tr-it{display:flex; align-items:center; gap:10px; min-width:0}
@@ -1694,6 +1707,9 @@ kbd{font-family:var(--f-display); font-size:13.5px; line-height:22px; min-width:
 /* v48 거래 목록 카드: 첫 줄에 종류·작성자·댓글, 드려요/받고 싶어요는 접어 두고 작게 눌러 펼침 */
 .tr-card.tl{position:relative; gap:8px; padding:12px 14px 14px; box-shadow:0 5px 0 var(--grass-shadow)}
 .tl-sh{display:flex; align-items:center; gap:8px; min-width:0}
+.tl-sh .tr-kds{flex:0 1 auto}
+.tl-sh .tr-kds:empty{display:none}
+@media (max-width:340px){ .tl-sh{flex-wrap:wrap; row-gap:4px} .tl-by{margin-left:auto} }
 .tl-sh::before{content:""; width:10px; height:10px; border-radius:50%; flex:none; background:currentColor}
 .tl-sh::after{content:""; flex:1 1 10px; min-width:10px; height:2px; border-radius:2px; background:currentColor; opacity:.35; order:1}
 .tl-sh b{font-family:var(--f-display); font-weight:400; font-size:15px; white-space:nowrap}
@@ -2379,7 +2395,7 @@ if(window.DN_SERVER) document.documentElement.classList.add("srv");   // own ser
 const SRV = !!window.DN_SERVER;
 if(SRV) document.querySelector(".tl-dream").textContent = "자랑";
 /* ---------- View state (kept per device) ---------- */
-const ui = { tab:"item", cat:0, cats:[], fo:"all", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1, nfs:false, ncol:[], nsz:[], pmin:0, pmax:0, nvfx:false, liked:false, view:"list", sort:"name", limit:0,
+const ui = { tab:"item", cat:0, cats:[], tk:"", fo:"all", buyable:false, showNS:true, showNC:true, new3:false, diy:false, remake:false, src:-1, nfs:false, ncol:[], nsz:[], pmin:0, pmax:0, nvfx:false, liked:false, view:"list", sort:"name", limit:0,
   mmon:"all", msort:"name", vpers:-1, vgen:-1, vbm:false, vsort:"name", q:"" };
 // Each bottom tab remembers its own category, status tab and 좋아요 switch.
 const TABS = ["item", "museum", "villager", "dream", "trade", "todo", "island"];
@@ -3222,6 +3238,7 @@ function viewSpec(T){
   } else if(T === "trade"){
     liked("좋아요한 것이 든 글만", "♡를 누른 아이템이나 주민이 들어간 글만 보여요. 위쪽 하트 버튼과 같아요.");
     sw("mine", "내 글만", "내가 쓴 거래 글만 보여요. 끝난 글도 함께 보여요.", () => ui.cat === TRADE_MINE, v => { ui.cat = v ? TRADE_MINE : -1; });
+    rd("tk", "말머리", "", [["", "전부"], ...TKIND], () => ui.tk, v => { ui.tk = v; });
   }
   return {cat: T === "item" || T === "museum" || T === "villager", filt: F, sort, setting};
 }
@@ -3253,6 +3270,7 @@ function viewActive(T){
     if(shCat() % 10) s = SH_SORTS[shCat() % 10][1];
   } else if(T === "trade"){
     if(ui.cat === TRADE_MINE) f.push("내 글만");
+    if(ui.tk) f.push("말머리: " + TKIND_N[ui.tk]);
   }
   return {f, s};
 }
@@ -3262,7 +3280,7 @@ function viewReset(T){
   else if(T === "museum") Object.assign(ui, {msort:"name", mmon:"all"});
   else if(T === "villager") Object.assign(ui, {vsort:"name", vpers:-1, vgen:-1, vbm:false});
   else if(T === "dream") ui.cat = 0;
-  else if(T === "trade") ui.cat = -1;
+  else if(T === "trade"){ ui.cat = -1; ui.tk = ""; }
 }
 // how many the current choices show: "1,234개" / "56명", or "" while posts are still loading
 function viewNum(T){
@@ -3363,7 +3381,7 @@ function openTodoFind(){
 }
 /* v48: 보기 창 = 검색 + [분류][필터][정렬] 화면. 고른 것은 아래 "적용"을 눌러야 목록에 반영되고,
    X·뒤로 가기·Esc로 닫으면 연 때 그대로 돌아가요. 분류는 여러 개를 함께 고를 수 있어요. */
-const VKEYS = ["cat", "cats", "liked", "sort", "buyable", "nfs", "ncol", "nsz", "pmin", "pmax", "nvfx", "showNS", "showNC", "new3", "diy", "remake", "src", "mmon", "msort", "vpers", "vgen", "vbm", "vsort"];
+const VKEYS = ["cat", "cats", "tk", "liked", "sort", "buyable", "nfs", "ncol", "nsz", "pmin", "pmax", "nvfx", "showNS", "showNC", "new3", "diy", "remake", "src", "mmon", "msort", "vpers", "vgen", "vbm", "vsort"];
 function openFind(jump){
   const T = ui.tab;
   const what = T === "villager" ? "주민 이름" : T === "dream" ? (SRV ? "제목, 이름, 섬 이름, 아이템" : "제목, 섬 이름, 대표 이름") : T === "trade" ? "아이템, 주민, 이름, 섬 이름" : T === "museum" ? "생물, 화석, 미술품 이름" : "아이템 이름";
@@ -4769,8 +4787,15 @@ const TRADE_T = {want:["구해요"], sell:["팔아요"], free:["나눔"]};
 const PAY_HEAD = {want:"드려요", sell:"받고 싶어요", free:"나눔"};
 const NEGO_TXT = {want:"원하시는 걸로 드려요", sell:"다른 것도 괜찮아요"}, NEGO_FORM = {want:"원하는 걸로 맞춰 드려요", sell:"다른 것도 받을래요"};
 const ITEM_HEAD = {want:"구해요", sell:"팔아요", free:"나눔해요"};
-const SERVICE = {turnip:["무 팔러 가기", "섬에 들어가서 무를 팔아요"], shop:["상점 구경", "섬 가게에 가서 물건을 사요"], catalog:["만지작", "만져 보고 카탈로그에 등록해요"], help:["그 밖의 부탁", "글에 적어 주세요"]};
-const SERVICE_PIC = {turnip:7734, shop:"bag", catalog:"hand", help:"chat"};
+const SERVICE = {turnip:["무 팔러 가기", "섬에 들어가서 무를 팔아요"], shop:["상점 구경", "섬 가게에 가서 물건을 사요"], catalog:["만지작", "만져 보고 카탈로그에 등록해요"], job:["섬 알바", "꽃 물주기·잡초 뽑기 같은 일을 도와요"], help:["그 밖의 부탁", "글에 적어 주세요"]};
+const SERVICE_PIC = {turnip:7734, shop:"bag", catalog:"hand", job:2379, help:"chat"};
+// v57: 말머리 = 글에 든 것으로 자동 (글쓰기에서 따로 고르지 않아요)
+const TKIND = [["item", "아이템"], ["vil", "주민"], ["catalog", "만지작"], ["visit", "섬 방문"], ["job", "섬 알바"]];
+const TKIND_N = Object.fromEntries(TKIND);
+const tkindOf = x => x.k === "v" ? "vil" : x.k === "s" ? (x.id === "turnip" || x.id === "shop" ? "visit" : x.id) : "item";
+function tradeKinds(p){ const k = new Set((p.items || []).map(tkindOf)); return TKIND.map(t => t[0]).filter(t => k.has(t)); }
+// 카드에는 첫 번째로 적은 것의 말머리 하나, 자세히에는 전부
+const tkindHTML = (p, all) => (all ? tradeKinds(p) : p.items && p.items[0] ? [tkindOf(p.items[0])] : []).filter(k => TKIND_N[k]).map(k => `<span class="tr-kd k-${k}">${TKIND_N[k]}</span>`).join("");
 const tradable = it => CATS[it.lc][1] !== "more";   // 리액션, 건축물·리폼 can't change hands
 const TRADE_ITEMS = ITEMS.filter(tradable);
 const kSearch = (L, names, q) => { const m = KS.matcher(q), hits = []; L.forEach(x => { let best = -1; names(x).forEach(n => { if(!n) return; const r = m(KS.norm(n), "", {}); if(r >= 0 && (best < 0 || r < best)) best = r; }); if(best >= 0) hits.push([best, x, names(x)[0] || ""]); }); return hits.sort((a, b) => a[0] - b[0] || a[2].length - b[2].length).map(h => h[1]); };   // shorter names first when equally good
@@ -4787,7 +4812,7 @@ function tEntry(x, t, form){   // form: shown while writing (a service then says
   return {pic: typeof pc === "number" ? itemPic(pc, t) : `<span class="pic ph tr-svc" style="--t:${t}px"><svg aria-hidden="true"><use href="#i-${pc || "chat"}"/></svg></span>`, name: sv[0], sub: form ? sv[1] : ""};
 }
 const tradeTitle = p => { const e = tEntry(p.items[0] || {k:"s", id:"help"}, 10); return p.items.length > 1 ? `${e.name} 외 ${p.items.length - 1}개` : e.name; };
-const tradeNames = p => [...p.items.map(x => tEntry(x, 10).name), ...((p.pay && p.pay.swapItems) || []).map(x => tEntry(x, 10).name), ...p.items.filter(x => x.k === "i").map(x => { const it = BY_ID.get(x.id); return it ? it.en : ""; }), p.author.name, islandText(p.author.island), p.body, p.pay.swap];
+const tradeNames = p => [...p.items.map(x => tEntry(x, 10).name), ...tradeKinds(p).map(k => TKIND_N[k]), ...((p.pay && p.pay.swapItems) || []).map(x => tEntry(x, 10).name), ...p.items.filter(x => x.k === "i").map(x => { const it = BY_ID.get(x.id); return it ? it.en : ""; }), p.author.name, islandText(p.author.island), p.body, p.pay.swap];
 const tradeLiked = p => p.items.some(x => x.k === "i" ? like.has(x.id) : x.k === "v" ? vlike.has(x.id) : false);
 function payParts(pay, type){
   const a = [];
@@ -4812,7 +4837,7 @@ function tradeCardHTML(p){
   const e0 = tEntry(p.items[0] || {k:"s", id:"help"}, 40), rest = p.items.slice(1), show = rest.length <= 4 ? rest : rest.slice(0, 3), left = rest.length - show.length;
   const k1 = p.type === "want" ? "k-plum" : p.type === "sell" ? "k-sun" : "k-leaf", k2 = p.type === "want" ? "k-sun" : "k-plum", fold = p.type !== "free";
   return `<button class="tr-card tl${fold ? " hasx" : ""}${p.status === "done" ? " tr-closed" : ""}" type="button" data-trade="${esc(p.id)}">
-    <span class="tl-sh ${k1}"><b>${ITEM_HEAD[p.type]}</b>${p.status === "done" ? `<span class="tr-tag tr-fin">거래 완료</span>` : ""}<span class="tl-by"><span class="fr">${fruitPic(p.author.fruit)}</span><span class="tl-nm">${esc(p.author.name)}</span><span class="tl-ag">${ago(p.created)}</span><span class="tr-cm">${ico("chat")}<span class="num">${fmt(p.cmts || 0)}</span></span></span></span>
+    <span class="tl-sh ${k1}"><b>${ITEM_HEAD[p.type]}</b><span class="tr-kds">${tkindHTML(p)}</span>${p.status === "done" ? `<span class="tr-tag tr-fin">거래 완료</span>` : ""}<span class="tl-by"><span class="fr">${fruitPic(p.author.fruit)}</span><span class="tl-nm">${esc(p.author.name)}</span><span class="tl-ag">${ago(p.created)}</span><span class="tr-cm">${ico("chat")}<span class="num">${fmt(p.cmts || 0)}</span></span></span></span>
     <span class="tr-items"><span class="tr-it">${e0.pic}<span class="tx"><b>${esc(e0.name)}</b>${e0.sub ? `<i>${esc(e0.sub)}</i>` : ""}</span></span><span class="tl-sm"${rest.length ? "" : ` aria-hidden="true"`}>${rest.length ? `<span class="tl-plus" aria-hidden="true">+</span>` : ""}${show.map(x => `<span class="tl-pc" title="${esc(tEntry(x, 30).name)}">${tEntry(x, 30).pic}</span>`).join("")}${left ? `<span class="tl-cnt" aria-label="${left}개 더">+${left}</span>` : ""}</span></span>
     ${fold ? `<span class="tl-pay"><span class="tl-sh ${k2}"><b>${PAY_HEAD[p.type]}</b></span><span class="tr-pay">${payHTML(p)}</span></span><span class="tl-x" role="button" tabindex="0" data-tlx aria-expanded="false" aria-label="${PAY_HEAD[p.type]} 펼치기"><i></i></span>` : ""}
   </button>`;
@@ -4862,6 +4887,7 @@ function tradeAll(){ const m = new Map(); TS.list.forEach(p => m.set(p.id, p)); 
 function tradeShown(){
   let L = (ui.cat === TRADE_MINE ? TS.mine : TS.list).filter(p => ui.fo === "all" || p.type === ui.fo);
   if(ui.liked) L = L.filter(tradeLiked);
+  if(ui.tk) L = L.filter(p => tradeKinds(p).includes(ui.tk));
   return L.sort((a, b) => (a.status === "done") - (b.status === "done") || b.created - a.created);
 }
 const signinBtns = `<div class="acts2"><button class="pill leaf" type="button" data-signin="in">로그인</button><button class="pill sun" type="button" data-signin="up">처음이에요 (가입하기)</button></div>`;
@@ -4881,10 +4907,16 @@ function renderTrades(){
   else body = L.map(tradeCardHTML).join("");
   const mineOn = ui.cat === TRADE_MINE;
   const bar = TS.ready ? `<div class="tr-bar"><button class="pill ghost sm" type="button" id="tr-re">${ico("refresh")}새로 보기</button></div>` : "";
-  grid.innerHTML = intro + bar + body;
+  // v57: 말머리 칩 — 지금 목록(종류·내 글·좋아요 기준)에 있는 말머리만, 숫자와 함께
+  const tk0 = ui.tk; ui.tk = ""; const base = TS.ready ? tradeShown() : []; ui.tk = tk0;
+  const kc = {}; base.forEach(p => tradeKinds(p).forEach(k => kc[k] = (kc[k] || 0) + 1));
+  const kinds = TKIND.filter(([k]) => kc[k] || k === ui.tk);
+  const chips = TS.ready && kinds.length ? `<div class="tr-kinds" role="group" aria-label="말머리">${[["", "전체", base.length], ...kinds.map(([k, n]) => [k, n, kc[k] || 0])].map(([k, n, c]) => `<button type="button" class="tkc${k ? " k-" + k : ""}" data-tkc="${k}" aria-pressed="${ui.tk === k}">${n} <span class="num">${fmt(c)}</span></button>`).join("")}</div>` : "";
+  grid.innerHTML = intro + chips + bar + body;
   const on = (sel, f) => grid.querySelectorAll(sel).forEach(b => b.addEventListener("click", f));
   on("#trade-hello-x", () => { try{ localStorage.setItem(KEY + ":tradehello", "1"); }catch(e){} render(); });
   on("#tr-re", e => { e.currentTarget.disabled = true; TS.load(true); });
+  on("[data-tkc]", e => { ui.tk = e.currentTarget.dataset.tkc; render(); });
   on("#tr-mine", () => { ui.cat = ui.cat === TRADE_MINE ? -1 : TRADE_MINE; saveView(); render(); });
   on("[data-signin]", e => openSignin(e.currentTarget.dataset.signin));
   renderHead();
@@ -5005,7 +5037,7 @@ function openTrade(id, p0, opt){
   }
   function head(){
     s.el.querySelector("#tr-t").textContent = tradeTitle(p);
-    s.el.querySelector("#tr-s").innerHTML = `<span class="tr-hty">${TRADE_T[p.type][0]}</span><span class="tr-hau"><span class="fr">${fruitPic(p.author.fruit)}</span><b>${esc(p.author.name)}</b>${p.author.island ? `<span>${esc(islandText(p.author.island))}</span>` : ""}</span><span class="tr-hag">${ago(p.created)}</span>${p.status === "done" ? `<span>거래 완료</span>` : ""}`;
+    s.el.querySelector("#tr-s").innerHTML = `<span class="tr-hty">${TRADE_T[p.type][0]}</span>${tkindHTML(p, true)}<span class="tr-hau"><span class="fr">${fruitPic(p.author.fruit)}</span><b>${esc(p.author.name)}</b>${p.author.island ? `<span>${esc(islandText(p.author.island))}</span>` : ""}</span><span class="tr-hag">${ago(p.created)}</span>${p.status === "done" ? `<span>거래 완료</span>` : ""}`;
   }
   function row(x){
     const e = tEntry(x, 48), tag = e.it || e.v ? "button" : "div";
@@ -5219,7 +5251,8 @@ function openTradePick(chosen, done, opt){
     }
     const iv = kSearch(POOL, it => [it.ko, it.en], qv), vv = only ? [] : kSearch(VIL, v => [v.ko, v.en, v.ja], qv), LIM = 60;
     const ownRow = own ? sec(`${ico("pen")}<b>직접 적기</b>`, [`<button class="srow" type="button" data-own="1" aria-pressed="${has("t", qv.slice(0, 30)) >= 0}"><span class="pic ph tr-svc" style="--t:42px"><svg aria-hidden="true"><use href="#i-pen"/></svg></span><span class="tx"><b>"${esc(qv.slice(0, 30))}" 직접 적어 넣기</b></span>${ck}</button>`]) : "";
-    out.innerHTML = ((iv.length || vv.length) ? sec(`${ico("face")}<b>주민</b>`, vv.slice(0, 20).map(vrow)) + sec(`${ico("box")}<b>아이템</b>`, iv.slice(0, LIM).map(irow))
+    const sv = only ? [] : kSearch(Object.keys(SERVICE).filter(k => k !== "help"), k => [SERVICE[k][0]], qv);
+    out.innerHTML = sec(`${ico("island")}<b>섬에서 도와주기</b>`, sv.map(srow)) + ((iv.length || vv.length || sv.length) ? sec(`${ico("face")}<b>주민</b>`, vv.slice(0, 20).map(vrow)) + sec(`${ico("box")}<b>아이템</b>`, iv.slice(0, LIM).map(irow))
       + (iv.length > LIM ? `<p class="sub">${LIM}개까지 보여요</p>` : "") : `<p class="sub">"${esc(qv)}"에 맞는 것이 없어요.</p>`) + ownRow;
   }
   let tm = 0; inp.addEventListener("input", () => { clearTimeout(tm); tm = setTimeout(paint, 140); });
