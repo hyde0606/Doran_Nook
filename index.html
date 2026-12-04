@@ -497,11 +497,6 @@ textarea{width:100%; min-height:96px; border:0; background:var(--paper2); border
 .tr-kd.k-visit{background:var(--sprout); color:var(--ink)}
 .tr-kd.k-job{background:color-mix(in srgb, var(--sun) 30%, transparent); color:var(--ink)}
 #tr-s .tr-kd{margin-left:4px}
-.tr-kinds{grid-column:1/-1; display:flex; flex-wrap:wrap; gap:6px; min-width:0}
-.tkc{display:inline-flex; align-items:center; gap:4px; min-height:36px; padding:4px 12px; border:0; border-radius:999px; background:var(--paper2); color:var(--ink); font-family:var(--f-display); font-size:14px; white-space:nowrap; cursor:pointer; box-shadow:0 2px 0 rgba(0,0,0,.12)}
-.tkc .num{font-family:var(--f-body); font-size:12px; color:var(--muted)}
-.tkc[aria-pressed="true"]{background:var(--leaf); color:var(--leaf-ink)}
-.tkc[aria-pressed="true"] .num{color:inherit; opacity:.85}
 .tr-h .tr-tm{margin-left:auto; font-size:12.5px; color:var(--muted); white-space:nowrap}
 .tr-items{display:grid; gap:8px; min-width:0}
 .tr-it{display:flex; align-items:center; gap:10px; min-width:0}
@@ -2609,10 +2604,26 @@ function searchList(q){
 /* ---------- Rendering ---------- */
 function ownedIn(list){ let n=0; for(const it of list) if(own.has(it.id)) n++; return n; }
 const COLL = new Intl.Collator("ko");
-// v51 이름 순 (너굴 포털과 같게): 첫 글자가 숫자 → 영어 → 한글 → 그 밖의 순, 같은 묶음 안에서는 글자 순 (2021년 < 2층)
+// v59 이름 순: 어느 자리에서든 숫자 → 영어 → 한글 → 그 밖, 숫자는 수 크기로 (1UP버섯 < 1번공 옷, 2번공 옷 < 20인치 TV < 2021년 아치)
+//  이름을 숫자·영어·한글·띄어쓰기·그 밖 덩어리로 나눠 앞에서부터 비교 (덩어리는 이름마다 한 번만 만듦)
 const NAME_COLL = new Intl.Collator("ko");
-function nameCls(t){ const c = String(t || "").trimStart().charAt(0); return /[0-9０-９]/.test(c) ? 0 : /[A-Za-zＡ-Ｚａ-ｚ]/.test(c) ? 1 : /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(c) ? 2 : 3; }
-function nameCmp(a, b){ return nameCls(a) - nameCls(b) || NAME_COLL.compare(a, b); }
+const NAME_RE = /\s+|[0-9０-９]+|[A-Za-zＡ-Ｚａ-ｚ]+|[가-힣ㄱ-ㅎㅏ-ㅣ]+|[^\s0-9０-９A-Za-zＡ-Ｚａ-ｚ가-힣ㄱ-ㅎㅏ-ㅣ]+/g;
+const nameCls = c => /\s/.test(c) ? -1 : /[0-9０-９]/.test(c) ? 0 : /[A-Za-zＡ-Ｚａ-ｚ]/.test(c) ? 1 : /[가-힣ㄱ-ㅎㅏ-ㅣ]/.test(c) ? 2 : 3;
+const NKEYS = new Map();
+function nameKey(t){
+  t = String(t || ""); let k = NKEYS.get(t); if(k) return k;
+  k = (t.trim().match(NAME_RE) || []).map(x => { const c = nameCls(x[0]); return [c, c === 0 ? +x.normalize("NFKC") : x]; });
+  NKEYS.set(t, k); return k;
+}
+function nameCmp(a, b){
+  const A = nameKey(a), B = nameKey(b);
+  for(let i = 0; i < A.length && i < B.length; i++){
+    const [ca, xa] = A[i], [cb, xb] = B[i];
+    if(ca !== cb) return ca - cb;
+    const d = ca === 0 ? xa - xb : NAME_COLL.compare(xa, xb); if(d) return d;
+  }
+  return A.length - B.length || NAME_COLL.compare(a, b);
+}
 let RSEED = (Math.random() * 4294967296) >>> 0;   // v48: 랜덤 정렬 씨앗. 열 때마다, 랜덤을 누를 때마다 바뀜
 function rkey(k){ let h = RSEED ^ 2166136261; k = String(k); for(let i = 0; i < k.length; i++){ h ^= k.charCodeAt(i); h = Math.imul(h, 16777619); } h ^= h >>> 15; h = Math.imul(h, 2246822507); h ^= h >>> 13; return h >>> 0; }
 const rsort = (L, id) => L.map(x => [rkey(id(x)), x]).sort((a, b) => a[0] - b[0]).map(x => x[1]);
@@ -4856,14 +4867,14 @@ const tradeErr = e => TRADE_ERR[e && e.message] || authErr(e);
 const cashWord = (...t) => { for(const x of t){ const m = x && String(x).match(CASH_RE); if(m) return m[0].trim(); } return ""; };
 
 const TS = (() => {
-  let list = [], mine = [], ready = false, at = 0, err = "", busy = null;
+  let list = [], mine = [], ready = false, at = 0, err = "", busy = null, tried = 0;
   const subs = new Set(), emit = () => subs.forEach(f => { try{ f(); }catch(e){} });
   function load(force){
     if(!AUTH.on) return Promise.resolve();
     if(busy) return busy;
-    if(!force && ready && Date.now() - at < 30000) return Promise.resolve();
+    if(!force && ready && Date.now() - Math.max(at, tried) < 30000) return Promise.resolve();   // v59: 실패해도 30초는 기다림
     busy = (async () => {
-      try{ list = (await AUTH.api("posts")).posts; at = Date.now(); err = ""; }catch(e){ err = e.message || "network"; }
+      try{ list = (await AUTH.api("posts")).posts; at = Date.now(); err = ""; }catch(e){ err = e.message || "network"; tried = Date.now(); }
       if(AUTH.me){ try{ mine = (await AUTH.api("posts?mine=1")).posts; }catch(e){} } else mine = [];
       ready = true; busy = null; emit();
     })();
@@ -4900,23 +4911,15 @@ function renderTrades(){
   const L = tradeShown();
   let body;
   if(!TS.ready) body = `<div class="empty"><b>거래 글을 불러오는 중이에요</b>잠시만 기다려 주세요.</div>`;
-  else if(TS.err && !TS.list.length) body = `<div class="empty"><b>거래 글을 불러오지 못했어요</b>인터넷 연결을 확인하고 새로 보기를 눌러 주세요.</div>`;
+  else if(TS.err && !TS.list.length) body = `<div class="empty"><b>거래 글을 불러오지 못했어요</b>인터넷 연결을 확인하고 다시 열어 주세요.</div>`;
   else if(ui.cat === TRADE_MINE && !AUTH.me) body = `<div class="empty"><b>로그인하면 내 글이 보여요</b>내가 쓴 거래 글을 여기서 모아 봐요.${signinBtns}</div>`;
   else if(!L.length) body = ui.liked ? `<div class="empty"><b>좋아요한 것이 들어간 글이 없어요</b>아이템이나 주민의 ♡를 누르면, 그게 들어간 글만 모아 볼 수 있어요.</div>`
     : `<div class="empty"><b>${ui.cat === TRADE_MINE ? `아직 쓴 ${ui.fo === "all" ? "" : TRADE_T[ui.fo][0] + " "}글이 없어요` : `아직 ${ui.fo === "all" ? "거래" : TRADE_T[ui.fo][0]} 글이 없어요`}</b>위쪽 글쓰기 버튼으로 첫 글을 올려 보세요.</div>`;
   else body = L.map(tradeCardHTML).join("");
   const mineOn = ui.cat === TRADE_MINE;
-  const bar = TS.ready ? `<div class="tr-bar"><button class="pill ghost sm" type="button" id="tr-re">${ico("refresh")}새로 보기</button></div>` : "";
-  // v57: 말머리 칩 — 지금 목록(종류·내 글·좋아요 기준)에 있는 말머리만, 숫자와 함께
-  const tk0 = ui.tk; ui.tk = ""; const base = TS.ready ? tradeShown() : []; ui.tk = tk0;
-  const kc = {}; base.forEach(p => tradeKinds(p).forEach(k => kc[k] = (kc[k] || 0) + 1));
-  const kinds = TKIND.filter(([k]) => kc[k] || k === ui.tk);
-  const chips = TS.ready && kinds.length ? `<div class="tr-kinds" role="group" aria-label="말머리">${[["", "전체", base.length], ...kinds.map(([k, n]) => [k, n, kc[k] || 0])].map(([k, n, c]) => `<button type="button" class="tkc${k ? " k-" + k : ""}" data-tkc="${k}" aria-pressed="${ui.tk === k}">${n} <span class="num">${fmt(c)}</span></button>`).join("")}</div>` : "";
-  grid.innerHTML = intro + chips + bar + body;
+  grid.innerHTML = intro + body;   // v59: 말머리 칩·새로 보기 없앰 (말머리는 보기 창에서)
   const on = (sel, f) => grid.querySelectorAll(sel).forEach(b => b.addEventListener("click", f));
   on("#trade-hello-x", () => { try{ localStorage.setItem(KEY + ":tradehello", "1"); }catch(e){} render(); });
-  on("#tr-re", e => { e.currentTarget.disabled = true; TS.load(true); });
-  on("[data-tkc]", e => { ui.tk = e.currentTarget.dataset.tkc; render(); });
   on("#tr-mine", () => { ui.cat = ui.cat === TRADE_MINE ? -1 : TRADE_MINE; saveView(); render(); });
   on("[data-signin]", e => openSignin(e.currentTarget.dataset.signin));
   renderHead();
@@ -5288,7 +5291,7 @@ const showTitle = x => x.title || (x.kind === "dream" ? `${islandText(x.author.i
 const showNames = x => [x.title, x.author.name, islandText(x.author.island), x.body, x.code, ...x.items.map(y => { const it = BY_ID.get(y.id); return it ? it.ko : ""; })];
 const shCat = () => [0, 1, 2, 10, 11, 12].includes(ui.cat) ? ui.cat : 0;   // order (0 new, 1 추천, 2 조회) + 10 for 내 글만
 const SH = (() => {
-  let list = [], ready = false, at = 0, err = "", busy = null, key = "", more = false, store = true, likes = new Set(), likesFor = "";
+  let list = [], ready = false, at = 0, err = "", busy = null, key = "", more = false, store = true, likes = new Set(), likesFor = "", failK = "", tried = 0;
   const subs = new Set(), emit = () => subs.forEach(f => { try{ f(); }catch(e){} });
   const want = () => { const c = shCat(); return {kind: ui.fo === "all" ? "" : ui.fo, sort: ["new", "hot", "view"][c % 10] || "new", mine: c >= 10}; };
   function load(force){
@@ -5296,12 +5299,13 @@ const SH = (() => {
     const w = want(), k = JSON.stringify(w) + (AUTH.me ? AUTH.me.id : "");
     if(busy) return busy;
     if(!force && k === key && ready && Date.now() - at < 30000) return Promise.resolve();
+    if(!force && k === failK && ready && Date.now() - tried < 30000) return Promise.resolve();   // v59: 실패해도 30초는 기다림
     if(w.mine && !AUTH.me){ list = []; key = k; ready = true; emit(); return Promise.resolve(); }
     busy = (async () => {
       try{
         const j = await AUTH.api(`shows?kind=${w.kind}&sort=${w.sort}${w.mine ? "&mine=1" : ""}`);
-        list = j.shows; more = j.more; store = j.store !== false; at = Date.now(); err = ""; key = k;
-      }catch(e){ err = e.message || "network"; }
+        list = j.shows; more = j.more; store = j.store !== false; at = Date.now(); err = ""; key = k; failK = "";
+      }catch(e){ err = e.message || "network"; failK = k; tried = Date.now(); }
       const me = AUTH.me ? AUTH.me.id : "";
       if(me && likesFor !== me){ try{ likes = new Set((await AUTH.api("shows/likes")).ids); likesFor = me; }catch(e){} }
       if(!me){ likes = new Set(); likesFor = ""; }
@@ -5335,16 +5339,14 @@ function renderShows(){
   const kn = ui.fo === "all" ? "자랑" : KIND[ui.fo][0];
   let body;
   if(!SH.ready) body = `<div class="empty"><b>자랑 글을 불러오는 중이에요</b>잠시만 기다려 주세요.</div>`;
-  else if(SH.err && !SH.list.length) body = `<div class="empty"><b>자랑 글을 불러오지 못했어요</b>인터넷 연결을 확인하고 위쪽 새로 보기를 눌러 주세요.</div>`;
+  else if(SH.err && !SH.list.length) body = `<div class="empty"><b>자랑 글을 불러오지 못했어요</b>인터넷 연결을 확인하고 다시 열어 주세요.</div>`;
   else if(mine && !AUTH.me) body = `<div class="empty"><b>로그인하면 내 글이 보여요</b>내가 올린 자랑 글을 여기서 모아 봐요.${signinBtns}</div>`;
   else if(!L.length) body = ui.liked ? `<div class="empty"><b>추천한 ${kn} 글이 없어요</b>마음에 드는 글에서 추천을 눌러 보세요.</div>`
     : `<div class="empty"><b>${mine ? `아직 올린 ${kn} 글이 없어요` : `아직 ${kn} 글이 없어요`}</b>위쪽 + 버튼을 눌러 첫 글을 올려 보세요.</div>`;
   else body = L.map(showCardHTML).join("");
-  const bar = SH.ready ? `<div class="tr-bar"><button class="pill ghost sm" type="button" id="sh-re">${ico("refresh")}새로 보기</button></div>` : "";
-  grid.innerHTML = intro + bar + body;
+  grid.innerHTML = intro + body;   // v59: 새로 보기 없앰
   const on = (sel, f) => grid.querySelectorAll(sel).forEach(b => b.addEventListener("click", f));
   on("#show-hello-x", () => { try{ localStorage.setItem(KEY + ":showhello", "1"); }catch(e){} render(); });
-  on("#sh-re", e => { e.currentTarget.disabled = true; SH.load(true); });
   on("#sh-mine", () => { ui.cat = sort + (mine ? 0 : 10); saveView(); render(); });
   on("[data-sort]", e => { ui.cat = +e.currentTarget.dataset.sort + (mine ? 10 : 0); saveView(); render(); });
   on("[data-signin]", e => openSignin(e.currentTarget.dataset.signin));
