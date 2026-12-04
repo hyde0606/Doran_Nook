@@ -126,6 +126,18 @@ async function overLimit(db, k, max, windowMs){
       RETURNING n`).bind(k, now + windowMs, now).first();
   return r.n > max;
 }
+// v55: 사이트 전체 하루 상한(한국 시간 0시에 다시 0). 이름은 화면(친구 관리)에서 붙임.
+const CAPS = { su: 100, po: 500, sh: 300, cm: 3000, im: 1000, lk: 10000, rq: 500, sy: 100000 };
+const kNextDay = t => t - (t + 9 * 3600000) % DAY + DAY;
+async function overCap(db, k){
+  const now = Date.now();
+  const r = await db.prepare(`INSERT INTO hits (k, n, until) VALUES (?1, 1, ?2)
+      ON CONFLICT(k) DO UPDATE SET n = CASE WHEN until <= ?3 THEN 1 ELSE n + 1 END, until = CASE WHEN until <= ?3 THEN ?2 ELSE until END
+      RETURNING n`).bind("cap:" + k, kNextDay(now), now).first();
+  if(r.n === 1) await db.prepare(`DELETE FROM hits WHERE until < ?`).bind(now - DAY).run();   // 하루 한 번쯤: 끝난 지 하루 넘은 줄 정리
+  return r.n > CAPS[k];
+}
+const FULL = () => fail("full_day", 503);
 /* ---------- trade posts ---------- */
 const TYPES = ["want", "sell", "free"];
 const SERVICES = ["turnip", "shop", "catalog", "help"];   // 무 섬 입장, 상점 구경, 만지작(카탈로그 등록), 그 밖의 부탁
@@ -354,6 +366,7 @@ async function makeReq(ctx, db, url, u, r){
     return json({ requested: r.kind, again: true }, 202);
   }
   if(await overLimit(db, "rq:" + u.id, 30, DAY)) return fail("slow_down", 429);
+  if(await overCap(db, "rq")) return FULL();
   const id = rand(9), admins = (await db.prepare(`SELECT id FROM users WHERE role = 'admin' AND id <> ?`).bind(u.id).all()).results;
   const kk = r.kind + "." + r.on, body = reason || REQ_WHAT[kk];
   const nn = { actor: u.id, on: "trade", ref: r.post, cmt: r.on === "cmt" ? r.ref : "", body, now, rows: admins.map(a => [a.id, REQ_KIND[kk], rand(9)]) };
@@ -464,6 +477,7 @@ export async function onRequest(ctx){
       if(!okPw(b.pw)) return fail("pw_rule");
       if(!okName(name) || !okName(island.replace(/\s+도$/, ""))) return fail("name_rule");
       if(await overLimit(db, "su:" + ip, 5, 3600000)) return fail("slow_down", 429);
+      if(await overCap(db, "su")) return FULL();
       const id = rand(9), now = Date.now();
       try{
         await db.prepare(`INSERT INTO users (id, login, pw, name, island, fruit, role, created, seen)
@@ -572,6 +586,8 @@ export async function onRequest(ctx){
     if(m === "PUT" && path === "sync"){
       const b = await body(req), code = String(b.code || ""), base = Math.max(0, Math.floor(+b.base || 0)), now = Date.now();
       if(!/^AC[01]\.[A-Za-z0-9_-]+$/.test(code) || code.length > MAX_CODE) return fail("bad_code");
+      if(await overLimit(db, "sy:" + u.id, 600, 3600000)) return fail("slow_down", 429);
+      if(await overCap(db, "sy")) return FULL();
       const r = base === 0
         ? await db.prepare(`INSERT INTO sync (user_id, rev, code, updated) VALUES (?, 1, ?, ?) ON CONFLICT(user_id) DO NOTHING`).bind(u.id, code, now).run()
         : await db.prepare(`UPDATE sync SET rev = rev + 1, code = ?, updated = ? WHERE user_id = ? AND rev = ?`).bind(code, now, u.id, base).run();
@@ -582,6 +598,7 @@ export async function onRequest(ctx){
     if(m === "POST" && path === "posts"){
       const v = await postInput(await body(req)); if(v.err) return fail(v.err);
       if(await overLimit(db, "po:" + u.id, 30, DAY)) return fail("slow_down", 429);
+      if(await overCap(db, "po")) return FULL();
       const id = rand(9), now = Date.now();
       await db.prepare(`INSERT INTO posts (id, user_id, type, items, pay, body, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(id, u.id, v.type, JSON.stringify(v.items), JSON.stringify(v.pay), v.body, now, now).run();
@@ -598,6 +615,7 @@ export async function onRequest(ctx){
         if(hasCash(text)) return fail("cash");
         const rt = await replyTarget(db, "comments", "post_id", p.id, b.reply); if(!rt) return fail("no_parent", 404);
         if(await overLimit(db, "cm:" + u.id, 200, DAY)) return fail("slow_down", 429);
+        if(await overCap(db, "cm")) return FULL();
         const id = rand(9), nn = { actor: u.id, owner: p.user_id, to: rt.to, parent: rt.parent, on: "trade", ref: p.id, cmt: id, body: text, now };
         await db.batch([
           db.prepare(`INSERT INTO comments (id, post_id, user_id, body, created, parent, to_user) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(id, p.id, u.id, text, now, rt.parent, rt.to),
@@ -653,6 +671,7 @@ export async function onRequest(ctx){
       if(a.length > MAX_IMG) return fail("too_big", 413);
       const ext = sniffImg(a); if(!ext) return fail("not_img");
       if(await overLimit(db, "im:" + u.id, 80, DAY)) return fail("slow_down", 429);
+      if(await overCap(db, "im")) return FULL();
       const key = `i/${rand(12)}.${ext}`;
       await env.IMG.put(key, a, { httpMetadata: { contentType: ext === "webp" ? "image/webp" : "image/jpeg" }, customMetadata: { u: u.id } });
       return json({ key });
@@ -660,6 +679,7 @@ export async function onRequest(ctx){
     if(m === "POST" && path === "shows"){
       const v = await showInput(await body(req), env, u); if(v.err) return fail(v.err);
       if(await overLimit(db, "sh:" + u.id, 20, DAY)) return fail("slow_down", 429);
+      if(await overCap(db, "sh")) return FULL();
       const id = rand(9), now = Date.now();
       await db.prepare(`INSERT INTO shows (id, user_id, kind, title, body, code, imgs, items, created, updated) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`)
         .bind(id, u.id, v.kind, v.title, v.body, v.code, JSON.stringify(v.imgs), JSON.stringify(v.items), now, now).run();
@@ -673,7 +693,7 @@ export async function onRequest(ctx){
       if(pm[2] === "/like"){
         if(m !== "POST") return fail("not_found", 404);
         const on = !!(await body(req)).on;
-        if(on){ if(await overLimit(db, "lk:" + u.id, 500, DAY)) return fail("slow_down", 429); await db.prepare(`INSERT INTO show_likes (show_id, user_id, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`).bind(x.id, u.id, now).run(); }
+        if(on){ if(await overLimit(db, "lk:" + u.id, 500, DAY)) return fail("slow_down", 429); if(await overCap(db, "lk")) return FULL(); await db.prepare(`INSERT INTO show_likes (show_id, user_id, created) VALUES (?, ?, ?) ON CONFLICT DO NOTHING`).bind(x.id, u.id, now).run(); }
         else await db.prepare(`DELETE FROM show_likes WHERE show_id = ? AND user_id = ?`).bind(x.id, u.id).run();
         const n = await db.prepare(`UPDATE shows SET likes = (SELECT COUNT(*) FROM show_likes WHERE show_id = ?1) WHERE id = ?1 RETURNING likes`).bind(x.id).first();
         return json({ likes: n.likes, liked: on });
@@ -684,6 +704,7 @@ export async function onRequest(ctx){
         if(!text) return fail("empty");
         const rt = await replyTarget(db, "show_cmts", "show_id", x.id, b.reply); if(!rt) return fail("no_parent", 404);
         if(await overLimit(db, "cm:" + u.id, 200, DAY)) return fail("slow_down", 429);
+        if(await overCap(db, "cm")) return FULL();
         const id = rand(9), nn = { actor: u.id, owner: x.user_id, to: rt.to, parent: rt.parent, on: "show", ref: x.id, cmt: id, body: text, now };
         await db.batch([
           db.prepare(`INSERT INTO show_cmts (id, show_id, user_id, body, created, parent, to_user) VALUES (?, ?, ?, ?, ?, ?, ?)`).bind(id, x.id, u.id, text, now, rt.parent, rt.to),
@@ -736,7 +757,10 @@ export async function onRequest(ctx){
             (SELECT COUNT(*) FROM comments c WHERE c.user_id = u.id) + (SELECT COUNT(*) FROM show_cmts c WHERE c.user_id = u.id) AS nc,
             (SELECT updated FROM sync y WHERE y.user_id = u.id) AS synced
           FROM users u WHERE u.login NOT LIKE '~%' ORDER BY u.created`).bind(since).all();
-        return json({ users: r.results.map(x => ({ ...pub(x), seen: Math.max(x.seen || 0, x.lastv || 0), banned: !!x.banned, d30: x.d30, posts: x.np, shows: x.ns, cmts: x.nc, synced: x.synced || 0 })) });
+        const now = Date.now(), caps = {};
+        for(const k in CAPS) caps[k] = [0, CAPS[k]];
+        for(const h of (await db.prepare(`SELECT k, n FROM hits WHERE k LIKE 'cap:%' AND until > ?`).bind(now).all()).results){ const k = h.k.slice(4); if(caps[k]) caps[k][0] = Math.min(h.n, CAPS[k]); }
+        return json({ caps, users: r.results.map(x => ({ ...pub(x), seen: Math.max(x.seen || 0, x.lastv || 0), banned: !!x.banned, d30: x.d30, posts: x.np, shows: x.ns, cmts: x.nc, synced: x.synced || 0 })) });
       }
       if(m === "GET" && (pm = /^admin\/users\/([A-Za-z0-9_-]{6,24})$/.exec(path))){
         const t = await db.prepare(`SELECT * FROM users WHERE id = ?`).bind(pm[1]).first();

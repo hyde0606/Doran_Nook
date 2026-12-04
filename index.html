@@ -554,6 +554,11 @@ textarea{width:100%; min-height:96px; border:0; background:var(--paper2); border
 .tempbox p{margin:0; line-height:1.5}
 .tempbox input{border:0; background:var(--paper); color:var(--ink); border-radius:10px; padding:10px 12px; font-size:18px; letter-spacing:.06em}
 #fm-list .cnt{margin:0 0 8px; color:var(--muted)}
+/* v55 오늘 사용량 */
+.fm-cap{display:grid; gap:6px; margin:0 0 12px; padding:10px 12px; border-radius:12px; background:var(--paper2)}
+.fm-cap > b{font-family:var(--f-display); font-weight:400; font-size:15px; color:var(--h-ink)}
+.fm-cap .fm-facts span{white-space:nowrap}
+.fm-cap .hot, .fm-cap .hot b{color:var(--berry)}
 .ib.signed{position:relative}
 .ib.signed::after{content:""; position:absolute; right:1px; top:1px; width:11px; height:11px; border-radius:50%; background:var(--leaf); box-shadow:0 0 0 2px var(--cream)}
 @media (max-width:300px){ .urow{flex-wrap:wrap} .urow .pill{flex:1 1 100%} }
@@ -4746,6 +4751,7 @@ const AUTH_ERR = {
   login_taken: "이미 누가 쓰고 있는 아이디예요. 다른 아이디로 정해 주세요.",
   wrong: "아이디나 비밀번호가 맞지 않아요.",
   slow_down: "너무 자주 시도했어요. 잠시 뒤에 다시 해 주세요.",
+  full_day: "오늘 사이트 사용량이 다 찼어요. 내일 다시 해 주세요.",
   banned: "이 계정은 쓸 수 없어요.",
   admin_last: "관리자 계정은 다른 친구 계정이 남아 있으면 지울 수 없어요.",
   network: "인터넷 연결을 확인하고 다시 해 주세요.",
@@ -5862,7 +5868,9 @@ function openAdmin(){
   async function load(){
     let j; try{ j = await AUTH.api("admin/users"); }catch(e){ box.innerHTML = `<p class="err">${authErr(e)}</p>`; return; }
     const fact = (k, v) => `<span>${k} <b>${v}</b></span>`;
-    box.innerHTML = `<p class="cnt">가입한 사람 ${fmt(j.users.length)}명</p><div class="ulist">${j.users.map(x => `<div class="urow fm-row">
+    const CAPN = {su:"가입", po:"거래 글", sh:"자랑 글", cm:"댓글", im:"사진", lk:"추천", rq:"요청", sy:"기록 저장"};
+    const capHTML = j.caps ? `<div class="fm-cap"><b>오늘 사용량</b><div class="fm-facts">${Object.keys(CAPN).filter(k => j.caps[k]).map(k => { const [n, mx] = j.caps[k]; return `<span class="${n >= mx * .8 ? "hot" : ""}">${CAPN[k]} <b>${fmt(n)}/${fmt(mx)}</b></span>`; }).join("")}</div></div>` : "";
+    box.innerHTML = `${capHTML}<p class="cnt">가입한 사람 ${fmt(j.users.length)}명</p><div class="ulist">${j.users.map(x => `<div class="urow fm-row">
         <div class="fm-top"><span class="fr">${fruitPic(x.fruit)}</span><div class="wt"><b>${esc(x.name)}${x.id === AUTH.me.id ? " (나)" : ""}</b><span>${esc(islandText(x.island))} · 아이디 ${esc(x.login)}${x.admin ? " · 관리자" : ""}${x.mustChange ? " · 임시 비밀번호 받음" : ""}</span></div></div>
         <div class="fm-facts">${fact("가입", dateText(x.created))}${fact("마지막 접속", ago(x.seen))}${fact("최근 30일 접속", fmt(x.d30 || 0) + "일")}${fact("거래 글", fmt(x.posts || 0))}${fact("자랑 글", fmt(x.shows || 0))}${fact("댓글", fmt(x.cmts || 0))}${fact("체크 기록 저장", x.synced ? ago(x.synced) : "없음")}</div>
         <div class="acts2"><button class="pill leaf" type="button" data-user="${esc(x.id)}">자세히 보기</button>${x.id === AUTH.me.id ? "" : `<button class="pill ghost" type="button" data-reset="${esc(x.id)}" data-name="${esc(x.name)}">임시 비밀번호</button>`}</div>
