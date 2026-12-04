@@ -171,6 +171,8 @@ body::before{content:""; position:fixed; inset:0 0 auto; height:env(safe-area-in
 .mob{display:none}
 #btn-like[aria-pressed="true"]{background:var(--like); color:#fff}
 #btn-filt{padding-right:34px}
+/* v60: 오른쪽 동작 버튼은 이름이 달라도 한 너비 (탭을 바꿔도 탭 줄이 안 움직임) */
+@media (min-width:481px){ #btn-filt{width:136px; padding:0 12px; justify-content:center} }
 .filt .badge{position:absolute; right:9px; top:50%; transform:translateY(-50%); min-width:18px; height:18px; border-radius:9px; background:var(--sun); color:#4a3a1c; font-size:12px; display:grid; place-items:center; padding:0 5px}
 .stats{display:flex; gap:4px 16px; flex-wrap:wrap; font-size:13.5px; color:#fff; text-shadow:0 1px 0 var(--grass-shadow); margin:-6px 2px 14px}
 .stats b{font-family:var(--f-display); font-weight:400}
@@ -2710,7 +2712,7 @@ function renderHead0(){
   const fl = $("btn-filt"), dreamMode = ui.tab === "dream", todo = ui.tab === "todo", island = ui.tab === "island";
   const pk = $("btn-pick"); pk.querySelector(".ps use").setAttribute("href", island ? "#i-menu" : "#i-search"); pk.title = pk.ariaLabel = island ? "섬 메뉴" : "카테고리 고르기와 검색";
   const [flb, fic, ft] = island ? ["저장·공유", "share", "섬 지도 저장과 공유"] : dreamMode ? (SRV ? ["올리기", "plus", "자랑 올리기"] : ["등록", "plus", "꿈번지 등록"]) : ui.tab === "trade" ? ["글쓰기", "plus", "거래 글 쓰기"] : !todo ? ["필터·정렬", "sliders", "필터와 정렬"]
-    : ui.fo === "season" ? ["설정", "sliders", "시즌 설정"] : ui.fo === "turnip" ? ["지난 기록", "cal", "무트코인 지난 기록"] : ["고치기", "sliders", "할 일 고치기"];
+    : ui.fo === "season" ? ["설정", "sliders", "시즌 설정"] : ui.fo === "turnip" ? ["지난 기록", "cal", "무트코인 지난 기록"] : ["설정", "sliders", "할 일 설정"];
   fl.querySelector(".lb").textContent = flb; fl.querySelector("use").setAttribute("href", "#i-" + fic); fl.title = fl.ariaLabel = ft;
   $("btn-like").classList.toggle("tabhide", todo || island);
   lscApply(ui.tab); lockApply();
@@ -4271,7 +4273,7 @@ function taskListHTML(t){
       ${L.length ? tdGroupList(t).map(([g, ic, name]) => { const R = L.filter(x => tdGroupOf(x) === g); if(!R.length) return "";
         const fk = t + ":" + g, fo = tdFold.has(fk);
         return `<section class="tdg${fo ? " fold" : ""}"><h4 class="tdgh" role="button" tabindex="0" data-tdg="${esc(fk)}" aria-expanded="${!fo}">${ic ? tIco(ic, 28) : ico("todo")}<span>${name}</span><span class="tdgn num">${R.filter(x => tdDone(t, x.id)).length}/${R.length}</span><i class="tdgc" aria-hidden="true"></i></h4><div class="tdlist">${R.map(x => taskRowHTML(t, x)).join("")}</div></section>`; }).join("")
-        : `<p class="sub">보이는 할 일이 없어요. 위쪽 고치기에서 다시 켜거나 추가해 보세요.</p>`}
+        : `<p class="sub">보이는 할 일이 없어요. 위쪽 설정에서 다시 켜거나 추가해 보세요.</p>`}
     </div>${vis}`;
 }
 function seasonHTML(){
@@ -4322,7 +4324,7 @@ function openTodoPick(){
 }
 function openTodoEdit(){
   const t = ui.fo === "week" ? "w" : "d";
-  const s = openSheet(`<div class="hd"><div><h3>${t === "d" ? "매일" : "매주"} 할 일 고치기</h3></div>${XBTN}</div>
+  const s = openSheet(`<div class="hd"><div><h3>${t === "d" ? "매일" : "매주"} 할 일 설정</h3></div>${XBTN}</div>
     <div id="te-list"></div>
     <div class="tadd"><label class="fld" style="flex:1"><span>새 할 일</span><input id="te-new" maxlength="40" placeholder="예) 친구 섬에 놀러 가기" enterkeyhint="done"></label><button class="pill leaf" type="button" id="te-add">추가</button></div>`, () => render());
   const box = s.el.querySelector("#te-list");
